@@ -84,7 +84,7 @@ header {
 .view { display: none; animation: rise .35s ease both; }
 .view.active { display: grid; }
 #view-dog { grid-template-columns: 300px 1fr 320px; gap: 14px; }
-#view-arm { grid-template-columns: 1fr 340px; gap: 14px; }
+#view-arm { grid-template-columns: 1fr 1fr 320px; gap: 14px; }
 @media (max-width: 1100px) {
   #view-dog, #view-arm { grid-template-columns: 1fr; }
 }
@@ -240,13 +240,63 @@ input[type=number], select {
 
 /* ---------- arm joints ---------- */
 .joint {
-  display: grid; grid-template-columns: 48px 1fr 70px 58px; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: 48px 1fr 70px 58px 52px; gap: 8px; align-items: center;
   padding: 7px 0; border-bottom: 1px solid var(--line);
 }
 .joint:last-child { border-bottom: 0; }
 .joint label { font-weight: 600; }
 .joint .cur { color: var(--ok); font-family: "IBM Plex Mono", monospace; text-align: right; font-size: 12px; }
+.joint .j-en {
+  border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--dim);
+  border-radius: 8px; padding: 5px 0; font: 600 11px Outfit; cursor: pointer;
+}
+.joint .j-en.on {
+  background: rgba(61,207,154,.14); color: var(--ok); border-color: rgba(61,207,154,.4);
+}
+.joint .j-en:disabled { opacity: .4; cursor: not-allowed; }
 .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---------- teach ---------- */
+.teach-list { display: flex; flex-direction: column; gap: 8px; min-height: 120px; max-height: 360px; overflow-y: auto; }
+.teach-step {
+  display: grid; grid-template-columns: 28px 56px 1fr auto; gap: 8px; align-items: center;
+  padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(0,0,0,.28); cursor: pointer; transition: border-color .15s, background .15s;
+}
+.teach-step:hover { border-color: rgba(46,196,182,.35); }
+.teach-step.active { border-color: rgba(46,196,182,.55); background: rgba(46,196,182,.1); }
+.teach-step.running { border-color: rgba(244,162,97,.55); background: rgba(244,162,97,.1); }
+.teach-step .idx { color: var(--dim); font-family: "IBM Plex Mono", monospace; font-size: 12px; }
+.teach-step .kind {
+  font-size: 11px; font-weight: 700; letter-spacing: .04em; text-align: center;
+  padding: 3px 0; border-radius: 6px;
+}
+.teach-step .kind.arrive { background: rgba(46,196,182,.18); color: #9fe8df; }
+.teach-step .kind.grasp  { background: rgba(244,162,97,.2); color: #ffd2a6; }
+.teach-step .kind.place  { background: rgba(125,211,252,.18); color: #b8e4ff; }
+.teach-step .detail { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teach-step .del {
+  border: 0; background: transparent; color: var(--dim); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px;
+}
+.teach-step .del:hover { color: var(--bad); }
+.teach-empty { color: var(--dim); font-size: 13px; padding: 18px 8px; text-align: center; }
+.gap-row {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  margin: 0 0 12px; padding: 12px; border-radius: 12px;
+  background: rgba(0,0,0,.35); border: 1px solid var(--line);
+}
+.gap-row label {
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--fg);
+}
+.gap-row .gap-input {
+  display: flex; align-items: center; gap: 6px;
+}
+.gap-row input[type=number] {
+  width: 100%; background: rgba(0,0,0,.35); border: 1px solid var(--line);
+  color: var(--fg); border-radius: 8px; padding: 8px 10px; font: 14px "IBM Plex Mono", monospace;
+}
+.gap-row .unit { color: var(--dim); font-size: 12px; flex-shrink: 0; }
 
 /* ---------- log ---------- */
 .log-box {
@@ -439,6 +489,42 @@ input[type=number], select {
         </div>
       </div>
     </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>示教任务 · 精简版</h2>
+        <div class="btns" style="margin-bottom:12px">
+          <button class="btn" id="teachAddArrive" data-tip="把当前关节姿态记为「到达」步骤" type="button">＋ 到达</button>
+          <button class="btn warn" id="teachAddGrasp" data-tip="添加「抓取」：夹爪闭合到设定开度" type="button">＋ 抓取</button>
+          <button class="btn ghost" id="teachAddPlace" data-tip="添加「放置」：夹爪张开到设定开度" type="button">＋ 放置</button>
+        </div>
+        <div class="gap-row">
+          <label>抓取开度（夹爪闭合）
+            <span class="gap-input">
+              <input type="number" id="graspGap" min="0" max="65" step="1" value="5">
+              <span class="unit">mm</span>
+            </span>
+          </label>
+          <label>放置开度（夹爪张开）
+            <span class="gap-input">
+              <input type="number" id="placeGap" min="0" max="65" step="1" value="55">
+              <span class="unit">mm</span>
+            </span>
+          </label>
+        </div>
+        <div class="teach-list" id="teachList">
+          <div class="teach-empty">还没有步骤。调好关节后点「＋ 到达」，再加抓取/放置。</div>
+        </div>
+        <div class="row">
+          <button class="btn ghost" id="teachOverwrite" data-tip="用当前姿态覆盖选中的到达步骤" type="button">覆盖选中</button>
+          <button class="btn ghost" id="teachClear" type="button">清空</button>
+          <button class="btn" id="teachRun" type="button">执行任务</button>
+          <button class="btn danger" id="teachStop" type="button">停止</button>
+        </div>
+        <p id="teachStatus" style="margin:10px 0 0;font-size:12px;color:var(--dim)">就绪</p>
+      </div>
+    </div>
+
     <div class="stack">
       <div class="card">
         <h2>臂状态</h2>
@@ -462,8 +548,14 @@ input[type=number], select {
 const LIMITS = [[-135,135],[-90,90],[-90,90],[-135,135],[-90,90],[-135,135],[0,65]];
 const NAMES  = ["J0","J1","J2","J3","J4","J5","夹爪"];
 let seq = 4, power = false, enable = false;
+let jointEnable = [false, false, false, false, false, false, false];
 let move = { vx: 0, vy: 0, vyaw: 0 };
 let moveTimer = null;
+let execWaitResolve = null;
+let teachSteps = [];
+let teachSelected = -1;
+let teachRunning = false;
+let teachStopFlag = false;
 
 /* ---------- tabs ---------- */
 document.querySelectorAll(".tabs button").forEach(btn => {
@@ -545,6 +637,11 @@ function onMsg(raw) {
     log(d.recv_status ? "rx" : "err", d.recv_status ? "← 臂 接收成功" : "!! 臂指令被拒绝");
   } else if (m.address === 3 && m.funcode === 2) {
     log(d.exec_status ? "rx" : "err", d.exec_status ? "← 臂 执行成功" : "!! 臂执行失败");
+    if (execWaitResolve) {
+      const done = execWaitResolve;
+      execWaitResolve = null;
+      done(d.exec_status === 1);
+    }
   }
 }
 
@@ -554,6 +651,19 @@ function setPill(id, on, text) {
   el.className = "pill " + (on ? "on" : "off");
   el.textContent = text;
 }
+function refreshJointEnableBtns() {
+  for (let i = 0; i < 7; i++) {
+    const btn = document.getElementById("jen" + i);
+    if (!btn) continue;
+    const on = jointEnable[i];
+    btn.textContent = on ? "卸力" : "使能";
+    btn.className = "j-en" + (on ? " on" : "");
+    btn.disabled = !power;
+    btn.title = on
+      ? `关节 ${i} 已使能，点击卸力（可拖动示教）`
+      : `关节 ${i} 已卸力，点击使能（锁定）`;
+  }
+}
 function refreshArmStatus() {
   setPill("power", power, "臂电源 " + (power ? "开" : "关"));
   setPill("enable", enable, "臂使能 " + (enable ? "开" : "关"));
@@ -561,6 +671,7 @@ function refreshArmStatus() {
   document.getElementById("btnEnable").textContent = enable ? "卸力" : "使能";
   document.getElementById("armPowerTxt").textContent = power ? "开" : "关";
   document.getElementById("armEnableTxt").textContent = enable ? "开" : "关";
+  refreshJointEnableBtns();
 }
 function showTelemetry() {
   return [...document.querySelectorAll(".logTelemetry")].some(c => c.checked);
@@ -704,11 +815,23 @@ NAMES.forEach((name, i) => {
   row.innerHTML = `<label>${name}</label>
     <input type="range" id="t${i}" min="${lo}" max="${hi}" step="0.5" value="0">
     <input type="number" id="n${i}" min="${lo}" max="${hi}" step="0.5" value="0">
-    <span class="cur" id="cur${i}">--</span>`;
+    <span class="cur" id="cur${i}">--</span>
+    <button type="button" class="j-en" id="jen${i}">卸力</button>`;
   joints.appendChild(row);
   const rng = row.querySelector("#t" + i), num = row.querySelector("#n" + i);
   rng.oninput = () => { num.value = rng.value; };
   num.oninput = () => { rng.value = num.value; };
+  row.querySelector("#jen" + i).onclick = () => {
+    if (!power) {
+      log("err", "!! 请先上电，再单关节使能/卸力");
+      return;
+    }
+    const next = jointEnable[i] ? 0 : 1;  // 1 使能，0 卸力
+    jointEnable[i] = next === 1;
+    enable = jointEnable.every(Boolean);
+    refreshArmStatus();
+    sendArm(4, { id: i, mode: next });
+  };
 });
 document.getElementById("btnExec").onclick = () => {
   const data = { mode: +document.getElementById("smooth").value };
@@ -716,9 +839,181 @@ document.getElementById("btnExec").onclick = () => {
   sendArm(2, data);
 };
 document.getElementById("btnPower").onclick  = () => sendArm(6, { power: power ? 0 : 1 });
-document.getElementById("btnEnable").onclick = () => sendArm(5, { mode: enable ? 0 : 1 });
+document.getElementById("btnEnable").onclick = () => {
+  const next = enable ? 0 : 1;
+  jointEnable = jointEnable.map(() => next === 1);
+  refreshJointEnableBtns();
+  sendArm(5, { mode: next });
+};
 document.getElementById("btnZero").onclick   = () => sendArm(7);
-document.getElementById("btnEstop").onclick  = () => sendArm(6, { power: 0 });
+document.getElementById("btnEstop").onclick  = () => {
+  teachStopFlag = true;
+  sendArm(6, { power: 0 });
+};
+
+/* ---------- 示教任务（精简：到达 / 抓取 / 放置） ---------- */
+const KIND_LABEL = { arrive: "到达", grasp: "抓取", place: "放置" };
+
+function readPose() {
+  const angles = [];
+  for (let i = 0; i < 7; i++) {
+    const txt = document.getElementById("cur" + i).textContent;
+    const n = parseFloat(txt);
+    angles.push(Number.isFinite(n) ? n : +document.getElementById("t" + i).value);
+  }
+  return angles;
+}
+function poseSummary(angles) {
+  return angles.map(a => a.toFixed(1)).join(", ");
+}
+function setTeachStatus(text) {
+  document.getElementById("teachStatus").textContent = text;
+}
+function renderTeach() {
+  const box = document.getElementById("teachList");
+  if (!teachSteps.length) {
+    box.innerHTML = '<div class="teach-empty">还没有步骤。调好关节后点「＋ 到达」，再加抓取/放置。</div>';
+    return;
+  }
+  box.innerHTML = "";
+  teachSteps.forEach((step, i) => {
+    const row = document.createElement("div");
+    row.className = "teach-step" + (i === teachSelected ? " active" : "");
+    row.dataset.i = i;
+    let detail = "";
+    if (step.kind === "arrive") detail = poseSummary(step.angles);
+    else if (step.kind === "grasp") detail = `夹爪 → ${step.gap} mm`;
+    else detail = `夹爪 → ${step.gap} mm`;
+    row.innerHTML = `<span class="idx">${i + 1}</span>
+      <span class="kind ${step.kind}">${KIND_LABEL[step.kind]}</span>
+      <span class="detail" title="${detail}">${detail}</span>
+      <button class="del" type="button" title="删除">×</button>`;
+    row.onclick = e => {
+      if (e.target.classList.contains("del")) {
+        teachSteps.splice(i, 1);
+        if (teachSelected >= teachSteps.length) teachSelected = teachSteps.length - 1;
+        renderTeach();
+        return;
+      }
+      teachSelected = i;
+      if (step.kind === "arrive") {
+        step.angles.forEach((a, j) => {
+          document.getElementById("t" + j).value = a;
+          document.getElementById("n" + j).value = a;
+        });
+      }
+      renderTeach();
+    };
+    box.appendChild(row);
+  });
+}
+function waitArmExec(timeoutMs = 20000) {
+  return new Promise(resolve => {
+    if (execWaitResolve) execWaitResolve(false);
+    const timer = setTimeout(() => {
+      if (execWaitResolve) {
+        execWaitResolve = null;
+        resolve(false);
+      }
+    }, timeoutMs);
+    execWaitResolve = ok => {
+      clearTimeout(timer);
+      resolve(ok);
+    };
+  });
+}
+async function runTeachStep(step, index) {
+  setTeachStatus(`执行步骤 ${index + 1}/${teachSteps.length}：${KIND_LABEL[step.kind]}`);
+  document.querySelectorAll(".teach-step").forEach((el, i) => {
+    el.classList.toggle("running", i === index);
+    el.classList.toggle("active", i === index);
+  });
+  if (step.kind === "arrive") {
+    const data = { mode: +document.getElementById("smooth").value };
+    step.angles.forEach((a, i) => { data["angle" + i] = a; });
+    sendArm(2, data);
+  } else {
+    sendArm(1, { id: 6, angle: step.gap, delay_ms: 0 });
+  }
+  return waitArmExec();
+}
+
+document.getElementById("teachAddArrive").onclick = () => {
+  const angles = readPose();
+  teachSteps.push({ kind: "arrive", angles });
+  teachSelected = teachSteps.length - 1;
+  renderTeach();
+  setTeachStatus(`已录入到达点（${poseSummary(angles)}）`);
+};
+document.getElementById("teachAddGrasp").onclick = () => {
+  const gap = Math.max(0, Math.min(65, +document.getElementById("graspGap").value));
+  teachSteps.push({ kind: "grasp", gap });
+  teachSelected = teachSteps.length - 1;
+  renderTeach();
+  setTeachStatus(`已添加抓取（夹爪 ${gap} mm）`);
+};
+document.getElementById("teachAddPlace").onclick = () => {
+  const gap = Math.max(0, Math.min(65, +document.getElementById("placeGap").value));
+  teachSteps.push({ kind: "place", gap });
+  teachSelected = teachSteps.length - 1;
+  renderTeach();
+  setTeachStatus(`已添加放置（夹爪 ${gap} mm）`);
+};
+document.getElementById("teachOverwrite").onclick = () => {
+  if (teachSelected < 0 || !teachSteps[teachSelected]) {
+    setTeachStatus("请先选中一个到达步骤");
+    return;
+  }
+  if (teachSteps[teachSelected].kind !== "arrive") {
+    setTeachStatus("只能覆盖「到达」步骤");
+    return;
+  }
+  teachSteps[teachSelected].angles = readPose();
+  renderTeach();
+  setTeachStatus(`已覆盖步骤 ${teachSelected + 1}`);
+};
+document.getElementById("teachClear").onclick = () => {
+  if (teachRunning) return;
+  teachSteps = [];
+  teachSelected = -1;
+  renderTeach();
+  setTeachStatus("已清空");
+};
+document.getElementById("teachStop").onclick = () => {
+  teachStopFlag = true;
+  setTeachStatus("正在停止…");
+};
+document.getElementById("teachRun").onclick = async () => {
+  if (teachRunning) return;
+  if (!teachSteps.length) {
+    setTeachStatus("没有可执行的步骤");
+    return;
+  }
+  if (!power || !enable) {
+    setTeachStatus("请先上电并使能");
+    log("err", "!! 示教执行前需要上电 + 使能");
+    return;
+  }
+  teachRunning = true;
+  teachStopFlag = false;
+  document.getElementById("teachRun").disabled = true;
+  for (let i = 0; i < teachSteps.length; i++) {
+    if (teachStopFlag) {
+      setTeachStatus(`已停止（停在步骤 ${i} 前）`);
+      break;
+    }
+    const ok = await runTeachStep(teachSteps[i], i);
+    if (!ok) {
+      setTeachStatus(`步骤 ${i + 1} 失败或超时`);
+      log("err", `!! 示教步骤 ${i + 1} 失败`);
+      break;
+    }
+    if (i === teachSteps.length - 1) setTeachStatus("任务完成");
+  }
+  document.querySelectorAll(".teach-step").forEach(el => el.classList.remove("running"));
+  teachRunning = false;
+  document.getElementById("teachRun").disabled = false;
+};
 
 fetch("/api/mode").then(r => r.json()).then(m => {
   const el = document.getElementById("mode");
