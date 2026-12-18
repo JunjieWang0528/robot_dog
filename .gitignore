@@ -1,0 +1,11 @@
+build/
+*.o
+*.a
+*.so
+.vscode/
+.idea/
+__pycache__/
+*.pyc
+nohup.out
+*.log
+.DS_Store
