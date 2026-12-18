@@ -3,170 +3,684 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>D1 机械臂控制台</title>
+<title>Unitree 综合控制台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1420; --panel:#1a2233; --line:#2a3550; --fg:#dbe4f5; --dim:#8a97b5;
-          --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --acc:#60a5fa; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--fg);
-         font:14px/1.5 "Segoe UI",system-ui,sans-serif; }
-  header { display:flex; align-items:center; gap:12px; padding:12px 20px;
-           background:var(--panel); border-bottom:1px solid var(--line); }
-  header h1 { font-size:17px; margin:0; flex:1; }
-  .pill { padding:3px 12px; border-radius:99px; font-size:12px; background:var(--line); color:var(--dim); }
-  .pill.on  { background:rgba(52,211,153,.15); color:var(--ok); }
-  .pill.off { background:rgba(248,113,113,.15); color:var(--bad); }
-  main { display:grid; grid-template-columns:1fr 380px; gap:16px; padding:16px 20px; max-width:1200px; margin:0 auto; }
-  @media (max-width:900px){ main{ grid-template-columns:1fr; } }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  .card h2 { font-size:14px; margin:0 0 12px; color:var(--dim); text-transform:uppercase; letter-spacing:.06em; }
-  .btns { display:flex; flex-wrap:wrap; gap:10px; }
-  button { background:var(--acc); color:#0b1020; border:0; border-radius:8px; padding:8px 16px;
-           font-weight:600; cursor:pointer; }
-  button.ghost { background:var(--line); color:var(--fg); }
-  button.danger { background:var(--bad); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
-  .joint { display:grid; grid-template-columns:52px 1fr 74px 64px; align-items:center; gap:10px; padding:7px 0;
-           border-bottom:1px solid var(--line); }
-  .joint:last-child { border-bottom:0; }
-  .joint label { font-weight:600; }
-  .joint .cur { color:var(--ok); font-variant-numeric:tabular-nums; text-align:right; }
-  .joint input[type=range]{ width:100%; accent-color:var(--acc); }
-  .joint input[type=number]{ width:100%; background:var(--bg); border:1px solid var(--line);
-           color:var(--fg); border-radius:6px; padding:4px 6px; }
-  .joint button { padding:4px 0; font-size:12px; }
-  .row { display:flex; align-items:center; gap:10px; margin-top:12px; }
-  select { background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px; }
-  #log { height:340px; overflow-y:auto; background:var(--bg); border:1px solid var(--line);
-         border-radius:8px; padding:8px; font:12px/1.6 ui-monospace,Consolas,monospace; white-space:pre-wrap; }
-  #log .tx { color:var(--acc); } #log .rx { color:var(--ok); } #log .err { color:var(--bad); }
+:root {
+  --bg0: #0a0c10;
+  --bg1: #12161e;
+  --panel: rgba(22, 28, 40, 0.88);
+  --line: rgba(120, 140, 180, 0.16);
+  --fg: #e8eef8;
+  --dim: #8490a8;
+  --ok: #3dcf9a;
+  --bad: #ff6b6b;
+  --warn: #f0b429;
+  --acc: #2ec4b6;
+  --acc2: #f4a261;
+  --glow: rgba(46, 196, 182, 0.22);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  color: var(--fg);
+  font: 14px/1.5 Outfit, system-ui, sans-serif;
+  background:
+    radial-gradient(1200px 600px at 12% -10%, rgba(46,196,182,.12), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(244,162,97,.08), transparent 50%),
+    linear-gradient(180deg, #0d1118 0%, var(--bg0) 100%);
+  min-height: 100vh;
+}
+body::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; opacity: .35; z-index: 0;
+  background-image:
+    linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(180deg, #000 0%, transparent 85%);
+}
+
+/* ---------- shell ---------- */
+.shell { position: relative; z-index: 1; max-width: 1400px; margin: 0 auto; padding: 18px 20px 28px; }
+header {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 18px; margin-bottom: 16px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  backdrop-filter: blur(12px);
+  animation: rise .45s ease both;
+}
+.brand { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+.brand strong {
+  font-size: 22px; letter-spacing: .14em; font-weight: 700;
+  background: linear-gradient(90deg, #fff, #9fe8df);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.brand span { font-size: 12px; color: var(--dim); letter-spacing: .08em; }
+.tabs {
+  display: inline-flex; padding: 4px; gap: 4px;
+  background: rgba(0,0,0,.35); border-radius: 12px; border: 1px solid var(--line);
+}
+.tabs button {
+  border: 0; background: transparent; color: var(--dim);
+  padding: 8px 18px; border-radius: 9px; font: 600 13px Outfit; cursor: pointer;
+  transition: .2s background, .2s color, .2s transform;
+}
+.tabs button.active {
+  background: linear-gradient(180deg, rgba(46,196,182,.28), rgba(46,196,182,.12));
+  color: #dffaf6; box-shadow: 0 0 0 1px rgba(46,196,182,.35), 0 8px 24px var(--glow);
+}
+.status { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill {
+  padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  background: rgba(255,255,255,.05); color: var(--dim); border: 1px solid var(--line);
+}
+.pill.on  { background: rgba(61,207,154,.12); color: var(--ok); border-color: rgba(61,207,154,.35); }
+.pill.off { background: rgba(255,107,107,.1); color: var(--bad); border-color: rgba(255,107,107,.3); }
+
+/* ---------- layout ---------- */
+.view { display: none; animation: rise .35s ease both; }
+.view.active { display: grid; }
+#view-dog { grid-template-columns: 300px 1fr 320px; gap: 14px; }
+#view-arm { grid-template-columns: 1fr 340px; gap: 14px; }
+@media (max-width: 1100px) {
+  #view-dog, #view-arm { grid-template-columns: 1fr; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px; backdrop-filter: blur(10px);
+}
+.card h2 {
+  margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--dim);
+}
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+button.btn {
+  border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer;
+  font: 600 13px Outfit; color: #061016;
+  background: linear-gradient(180deg, #4ad9cb, var(--acc));
+  transition: transform .15s, filter .15s, box-shadow .15s;
+}
+button.btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+button.btn:active { transform: translateY(0); }
+button.btn.ghost {
+  background: rgba(255,255,255,.05); color: var(--fg);
+  border: 1px solid var(--line);
+}
+button.btn.ghost.active {
+  border-color: rgba(46,196,182,.5); color: #bff5ee;
+  background: rgba(46,196,182,.12); box-shadow: inset 0 0 0 1px rgba(46,196,182,.2);
+}
+button.btn.warn {
+  background: linear-gradient(180deg, #ffb454, var(--acc2)); color: #1a1006;
+}
+button.btn.danger {
+  background: linear-gradient(180deg, #ff8585, var(--bad)); color: #1a0505;
+  box-shadow: 0 8px 22px rgba(255,107,107,.22);
+}
+button.btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+.chip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.chip-grid .btn { width: 100%; padding: 10px 8px; font-size: 12px; }
+
+/* 悬停提示 */
+.btn[data-tip] { position: relative; }
+.btn[data-tip]::after {
+  content: attr(data-tip);
+  position: absolute; left: 50%; bottom: calc(100% + 8px);
+  transform: translateX(-50%) translateY(4px);
+  min-width: 160px; max-width: 260px; width: max-content;
+  padding: 8px 10px; border-radius: 8px;
+  background: #1a2230; color: #e8eef8; border: 1px solid rgba(120,140,180,.28);
+  font: 500 12px/1.45 Outfit, system-ui, sans-serif; text-align: left;
+  white-space: normal; pointer-events: none;
+  opacity: 0; visibility: hidden;
+  transition: opacity .15s, transform .15s, visibility .15s;
+  z-index: 50; box-shadow: 0 10px 28px rgba(0,0,0,.45);
+}
+.btn[data-tip]::before {
+  content: ""; position: absolute; left: 50%; bottom: calc(100% + 2px);
+  transform: translateX(-50%);
+  border: 6px solid transparent; border-top-color: #1a2230;
+  opacity: 0; visibility: hidden; transition: opacity .15s, visibility .15s; z-index: 50;
+}
+.btn[data-tip]:hover::after, .btn[data-tip]:hover::before {
+  opacity: 1; visibility: visible;
+}
+.btn[data-tip]:hover::after { transform: translateX(-50%) translateY(0); }
+
+/* ---------- joystick ---------- */
+.joy-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.joy {
+  width: 220px; height: 220px; border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(46,196,182,.08), transparent 55%),
+    repeating-conic-gradient(from 0deg, rgba(255,255,255,.03) 0 2deg, transparent 2deg 10deg),
+    #0c1017;
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 40px rgba(0,0,0,.45), 0 0 0 1px rgba(46,196,182,.08);
+  position: relative; touch-action: none; user-select: none; cursor: grab;
+}
+.joy::before, .joy::after {
+  content: ""; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+  border-radius: 50%; border: 1px dashed rgba(255,255,255,.08); pointer-events: none;
+}
+.joy::before { width: 66%; height: 66%; }
+.joy::after  { width: 33%; height: 33%; }
+.joy-knob {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px;
+  margin: -28px 0 0 -28px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #7aefe4, #1aa89a 60%, #0d6e66);
+  box-shadow: 0 8px 20px rgba(0,0,0,.45), 0 0 24px var(--glow);
+  transition: box-shadow .2s;
+}
+.joy.dragging .joy-knob { box-shadow: 0 10px 28px rgba(0,0,0,.5), 0 0 32px rgba(46,196,182,.45); }
+.joy-cross {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(rgba(255,255,255,.06), rgba(255,255,255,.06)) center/1px 100% no-repeat,
+    linear-gradient(rgba(255,255,255,.06), rgba(255,255,255,.06)) center/100% 1px no-repeat;
+}
+.meters {
+  width: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; text-align: center;
+}
+.meters div {
+  background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 10px; padding: 8px 4px;
+}
+.meters b { display: block; font-family: "IBM Plex Mono", monospace; font-size: 14px; color: var(--acc); }
+.meters span { font-size: 11px; color: var(--dim); }
+
+/* ---------- sliders ---------- */
+.slider-row {
+  display: grid; grid-template-columns: 64px 1fr 70px; gap: 10px; align-items: center;
+  padding: 7px 0; border-bottom: 1px solid var(--line);
+}
+.slider-row:last-child { border-bottom: 0; }
+.slider-row label { font-weight: 600; font-size: 13px; }
+.slider-row .val {
+  font-family: "IBM Plex Mono", monospace; font-size: 12px; color: var(--ok); text-align: right;
+}
+input[type=range] { width: 100%; accent-color: var(--acc); }
+input[type=number], select {
+  width: 100%; background: rgba(0,0,0,.35); border: 1px solid var(--line);
+  color: var(--fg); border-radius: 8px; padding: 6px 8px; font: 13px Outfit;
+}
+.seg {
+  display: inline-flex; padding: 3px; gap: 3px; border-radius: 10px;
+  background: rgba(0,0,0,.35); border: 1px solid var(--line);
+}
+.seg button {
+  border: 0; background: transparent; color: var(--dim); border-radius: 8px;
+  padding: 7px 12px; font: 600 12px Outfit; cursor: pointer;
+}
+.seg button.active { background: rgba(46,196,182,.2); color: #dffaf6; }
+
+/* ---------- dog state ---------- */
+.state-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.state-item {
+  background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 12px; padding: 10px;
+}
+.state-item span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+.state-item b { font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 500; }
+.mode-badge {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 14px; border-radius: 12px;
+  background: linear-gradient(120deg, rgba(46,196,182,.16), rgba(244,162,97,.08));
+  border: 1px solid rgba(46,196,182,.28);
+}
+.mode-badge strong { font-size: 18px; letter-spacing: .04em; }
+
+/* ---------- arm joints ---------- */
+.joint {
+  display: grid; grid-template-columns: 48px 1fr 70px 58px; gap: 10px; align-items: center;
+  padding: 7px 0; border-bottom: 1px solid var(--line);
+}
+.joint:last-child { border-bottom: 0; }
+.joint label { font-weight: 600; }
+.joint .cur { color: var(--ok); font-family: "IBM Plex Mono", monospace; text-align: right; font-size: 12px; }
+.row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+
+/* ---------- log ---------- */
+#log {
+  height: 280px; overflow-y: auto; background: rgba(0,0,0,.4);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px;
+  font: 12px/1.55 "IBM Plex Mono", monospace; white-space: pre-wrap;
+}
+#log .tx { color: #7dd3fc; } #log .rx { color: var(--ok); } #log .err { color: var(--bad); }
+.log-tools { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; color: var(--dim); font-size: 12px; }
+.log-tools label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 </style>
 </head>
 <body>
-<header>
-  <h1>🦾 D1 机械臂控制台</h1>
-  <span class="pill" id="mode">…</span>
-  <span class="pill off" id="ws">未连接</span>
-  <span class="pill off" id="power">电源 关</span>
-  <span class="pill off" id="enable">使能 关</span>
-</header>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <strong>UNITREE</strong>
+      <span>DOG · ARM 综合控制台</span>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="active" data-tab="dog" type="button">机器狗</button>
+      <button data-tab="arm" type="button">机械臂</button>
+    </div>
+    <div class="status">
+      <span class="pill" id="mode">Mock</span>
+      <span class="pill off" id="ws">未连接</span>
+      <span class="pill off" id="dogMode">阻尼</span>
+      <span class="pill off" id="power">臂电源 关</span>
+      <span class="pill off" id="enable">臂使能 关</span>
+    </div>
+  </header>
 
-<main>
-  <div>
+  <!-- ===================== 机器狗 ===================== -->
+  <section class="view active" id="view-dog">
+    <div class="stack">
+      <div class="card">
+        <h2>速度摇杆 · 前进 / 横移 / 转向</h2>
+        <div class="joy-wrap">
+          <div class="joy" id="joy">
+            <div class="joy-cross"></div>
+            <div class="joy-knob" id="joyKnob"></div>
+          </div>
+          <div class="meters">
+            <div><b id="mVx">0.00</b><span>前进 m/s</span></div>
+            <div><b id="mVy">0.00</b><span>横移 m/s</span></div>
+            <div><b id="mYaw">0.00</b><span>转向 rad/s</span></div>
+          </div>
+        </div>
+        <div class="slider-row" style="margin-top:10px;border:0;padding-top:10px">
+          <label>转向</label>
+          <input type="range" id="yawStick" min="-4" max="4" step="0.05" value="0">
+          <span class="val" id="yawStickVal">0.00</span>
+        </div>
+        <div class="row" style="margin-top:8px;justify-content:space-between">
+          <div class="seg" id="speedSeg">
+            <button data-lv="-1" type="button">慢</button>
+            <button data-lv="0" class="active" type="button">正常</button>
+            <button data-lv="1" type="button">快</button>
+          </div>
+          <button class="btn ghost" id="btnStopMove" data-tip="立刻停下当前运动，并将运动参数恢复默认" type="button">StopMove</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>姿态 / 安全</h2>
+        <div class="btns">
+          <button class="btn danger" data-dog="Damp" data-tip="所有关节进入阻尼并停止运动，最高优先级急停" type="button">Damp 急停</button>
+          <button class="btn warn" data-dog="BalanceStand" data-tip="解除锁定，进入平衡站立，之后可正常走路和调姿态" type="button">平衡站立</button>
+          <button class="btn ghost" data-dog="RecoveryStand" data-tip="从翻倒或趴下状态恢复到平衡站立" type="button">恢复站立</button>
+          <button class="btn ghost" data-dog="StandUp" data-tip="站高并锁定关节；久了电机易热，注意及时解锁" type="button">站高锁定</button>
+          <button class="btn ghost" data-dog="StandDown" data-tip="趴下并锁定关节" type="button">趴下</button>
+          <button class="btn ghost" data-dog="Sit" data-tip="特殊动作：坐下" type="button">坐下</button>
+          <button class="btn ghost" data-dog="RiseSit" data-tip="从坐下恢复到平衡站立" type="button">站起</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>步态模式</h2>
+        <div class="chip-grid" id="gaitGrid">
+          <button class="btn ghost" data-dog="FreeWalk" data-tip="默认 AI 步态，适应楼梯、碎石、草甸、湿滑地面" type="button">灵动</button>
+          <button class="btn ghost" data-dog="ClassicWalk" data-flag="true" data-tip="AI 经典步态，复杂地形能力强，走姿更稳更优雅" type="button">经典</button>
+          <button class="btn ghost" data-dog="StaticWalk" data-tip="普通行走，姿态优雅，但复杂地形能力较弱" type="button">常规走</button>
+          <button class="btn ghost" data-dog="TrotRun" data-tip="跑步步态，最高约 3.7 m/s；速度高有风险，不平地易摔" type="button">常规跑</button>
+          <button class="btn ghost" data-dog="EconomicGait" data-tip="机身较高、更省电，延长续航时间" type="button">续航</button>
+          <button class="btn ghost" data-dog="FreeBound" data-flag="true" data-tip="并腿跑（bound）步态" type="button">并腿跑</button>
+          <button class="btn ghost" data-dog="FreeJump" data-flag="true" data-tip="跳跃奔跑步态" type="button">跳跃跑</button>
+          <button class="btn ghost" data-dog="FreeAvoid" data-flag="true" data-tip="移动时可避障；静止时也可对前方物体闪避" type="button">闪避</button>
+          <button class="btn ghost" data-dog="WalkUpright" data-flag="true" data-tip="后腿直立行走；电机易热，请谨慎使用" type="button">直立</button>
+          <button class="btn ghost" data-dog="CrossStep" data-flag="true" data-tip="交叉步行走；电机易热，请谨慎使用" type="button">交叉步</button>
+          <button class="btn ghost" data-dog="HandStand" data-flag="true" data-tip="倒立行走；需先处于可移动状态，电机易热" type="button">倒立</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>机体姿态 · Euler</h2>
+        <div class="slider-row">
+          <label>Roll</label>
+          <input type="range" id="euRoll" min="-0.75" max="0.75" step="0.01" value="0">
+          <span class="val" id="euRollV">0.00</span>
+        </div>
+        <div class="slider-row">
+          <label>Pitch</label>
+          <input type="range" id="euPitch" min="-0.75" max="0.75" step="0.01" value="0">
+          <span class="val" id="euPitchV">0.00</span>
+        </div>
+        <div class="slider-row">
+          <label>Yaw</label>
+          <input type="range" id="euYaw" min="-0.6" max="0.6" step="0.01" value="0">
+          <span class="val" id="euYawV">0.00</span>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnEuler" type="button">应用姿态</button>
+          <button class="btn ghost" id="btnEulerZero" type="button">姿态归零</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>特殊动作</h2>
+        <div class="chip-grid">
+          <button class="btn ghost" data-dog="Hello" data-tip="打招呼动作" type="button">打招呼</button>
+          <button class="btn ghost" data-dog="Stretch" data-tip="伸懒腰动作" type="button">伸懒腰</button>
+          <button class="btn ghost" data-dog="Content" data-tip="开心动作" type="button">开心</button>
+          <button class="btn ghost" data-dog="Heart" data-tip="比心动作" type="button">比心</button>
+          <button class="btn ghost" data-dog="Scrape" data-tip="拜年作揖动作" type="button">拜年</button>
+          <button class="btn ghost" data-dog="Pose" data-flag="true" data-tip="进入摆姿势模式" type="button">摆姿势</button>
+          <button class="btn ghost" data-dog="Dance1" data-tip="舞蹈段落 1" type="button">舞蹈1</button>
+          <button class="btn ghost" data-dog="Dance2" data-tip="舞蹈段落 2" type="button">舞蹈2</button>
+          <button class="btn ghost" data-dog="FrontJump" data-tip="向前跳跃" type="button">前跳</button>
+          <button class="btn ghost" data-dog="FrontPounce" data-tip="向前扑人动作" type="button">扑人</button>
+          <button class="btn warn" data-dog="FrontFlip" data-tip="前空翻：有危险性，注意安全距离，可能加速硬件磨损" type="button">前空翻</button>
+          <button class="btn warn" data-dog="BackFlip" data-tip="后空翻：有危险性，需非运动状态，注意安全距离" type="button">后空翻</button>
+          <button class="btn warn" data-dog="LeftFlip" data-tip="左空翻：有危险性，需非运动状态，注意安全距离" type="button">左空翻</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>高层状态 · sportmodestate</h2>
+        <div class="state-grid">
+          <div class="mode-badge">
+            <div>
+              <span style="display:block;font-size:11px;color:var(--dim);margin-bottom:4px">当前模式</span>
+              <strong id="stModeName">—</strong>
+            </div>
+            <span class="pill" id="stModeCode">—</span>
+          </div>
+          <div class="state-item"><span>位置 xyz</span><b id="stPos">0, 0, 0</b></div>
+          <div class="state-item"><span>速度（前进 / 横移 / 转向）</span><b id="stVel">0, 0, 0</b></div>
+          <div class="state-item"><span>姿态 rpy</span><b id="stRpy">0, 0, 0</b></div>
+          <div class="state-item"><span>机身高度</span><b id="stH">—</b></div>
+        </div>
+      </div>
+      <div class="card" style="flex:1">
+        <h2>报文日志</h2>
+        <div class="log-tools">
+          <label><input type="checkbox" id="logTelemetry"> 显示周期反馈</label>
+        </div>
+        <div id="log"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 机械臂 ===================== -->
+  <section class="view" id="view-arm">
+    <div class="stack">
+      <div class="card">
+        <h2>臂控制</h2>
+        <div class="btns">
+          <button class="btn" id="btnPower" type="button">上电</button>
+          <button class="btn ghost" id="btnEnable" type="button">使能</button>
+          <button class="btn ghost" id="btnZero" type="button">回零</button>
+          <button class="btn danger" id="btnEstop" type="button">急停（断电）</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>关节角度 · 目标 / 当前</h2>
+        <div id="joints"></div>
+        <div class="row">
+          <label>平滑模式
+            <select id="smooth">
+              <option value="0">0 · 10Hz 小平滑</option>
+              <option value="1" selected>1 · 轨迹大平滑</option>
+            </select>
+          </label>
+          <button class="btn" id="btnExec" type="button">执行</button>
+        </div>
+      </div>
+    </div>
     <div class="card">
-      <h2>控制</h2>
-      <div class="btns">
-        <button id="btnPower">上电</button>
-        <button id="btnEnable" class="ghost">使能</button>
-        <button id="btnZero" class="ghost">回零</button>
-        <button id="btnEstop" class="danger">急停（断电）</button>
+      <h2>臂报文</h2>
+      <p style="margin:0;color:var(--dim);font-size:13px;line-height:1.6">
+        机械臂指令与反馈显示在右侧机器狗页的「报文日志」中（同一 WebSocket）。
+        切到「机器狗」页可查看完整收发记录。
+      </p>
+      <div id="armHint" style="margin-top:14px" class="state-grid">
+        <div class="state-item"><span>电源</span><b id="armPowerTxt">关</b></div>
+        <div class="state-item"><span>使能</span><b id="armEnableTxt">关</b></div>
       </div>
     </div>
-
-    <div class="card" style="margin-top:16px">
-      <h2>关节角度（目标 / 当前）</h2>
-      <div id="joints"></div>
-      <div class="row">
-        <label>平滑模式
-          <select id="smooth">
-            <option value="0">0 - 10Hz 小平滑</option>
-            <option value="1" selected>1 - 轨迹大平滑</option>
-          </select>
-        </label>
-        <button id="btnExec">执行</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>报文日志（rt/arm_Command ⇄ rt/arm_Feedback）</h2>
-    <label style="display:flex;align-items:center;gap:6px;margin:-4px 0 10px;color:var(--dim);font-size:12px;cursor:pointer">
-      <input type="checkbox" id="logTelemetry"> 显示 10Hz 周期反馈（角度/状态）
-    </label>
-    <div id="log"></div>
-  </div>
-</main>
+  </section>
+</div>
 
 <script>
 const LIMITS = [[-135,135],[-90,90],[-90,90],[-135,135],[-90,90],[-135,135],[0,65]];
 const NAMES  = ["J0","J1","J2","J3","J4","J5","夹爪"];
 let seq = 4, power = false, enable = false;
+let move = { vx: 0, vy: 0, vyaw: 0 };
+let moveTimer = null;
 
-// ---------- WebSocket ----------
+/* ---------- tabs ---------- */
+document.querySelectorAll(".tabs button").forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-" + btn.dataset.tab));
+  };
+});
+
+/* ---------- websocket ---------- */
 let ws;
 function connect() {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
   ws = new WebSocket(`ws://${location.host}/ws`);
-  ws.onopen = () => {
-    setPill("ws", true, "已连接");
-    log("rx", "WebSocket 已连接");
-  };
+  ws.onopen = () => { setPill("ws", true, "已连接"); log("rx", "WebSocket 已连接"); };
   ws.onerror = () => log("err", "WebSocket 连接失败，请刷新页面");
-  ws.onclose = () => {
-    setPill("ws", false, "未连接");
-    setTimeout(connect, 1500);
-  };
-  ws.onmessage = e => onFeedback(e.data);
+  ws.onclose = () => { setPill("ws", false, "未连接"); setTimeout(connect, 1500); };
+  ws.onmessage = e => onMsg(e.data);
 }
-function sendCmd(funcode, data) {
+function rawSend(obj) {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
-    log("err", "!! 未连接，无法发送（请等右上角显示「已连接」）");
-    return;
+    log("err", "!! 未连接，无法发送");
+    return false;
   }
-  const cmd = {seq: seq++, address: 1, funcode};
-  if (data !== undefined) cmd.data = data;
-  const s = JSON.stringify(cmd);
+  const s = JSON.stringify(obj);
   ws.send(s);
   log("tx", "→ " + s);
+  return true;
+}
+function sendArm(funcode, data) {
+  const cmd = { seq: seq++, address: 1, funcode };
+  if (data !== undefined) cmd.data = data;
+  rawSend(cmd);
+}
+function sendDog(cmd, args) {
+  const msg = { type: "dog", cmd };
+  if (args !== undefined) msg.args = args;
+  rawSend(msg);
 }
 
-// ---------- 反馈处理 ----------
-function onFeedback(raw) {
+/* ---------- message handler ---------- */
+function onMsg(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
-  const d = m.data || {};
-  const isTelemetry = m.address === 2;  // 10Hz 周期角度/状态，默认不刷日志
-  if (!isTelemetry || document.getElementById("logTelemetry").checked) {
-    log("rx", "← " + raw);
+
+  if (m.type === "dog") {
+    if (m.event === "state") {
+      if (document.getElementById("logTelemetry").checked) log("rx", "← " + raw);
+      document.getElementById("stModeName").textContent = m.mode_name || "—";
+      document.getElementById("stModeCode").textContent = String(m.mode ?? "—");
+      setPill("dogMode", m.mode !== 1001, m.mode_name || "—");
+      document.getElementById("stPos").textContent = (m.position || []).map(n => Number(n).toFixed(2)).join(", ");
+      document.getElementById("stVel").textContent = (m.velocity || []).map(n => Number(n).toFixed(2)).join(", ");
+      document.getElementById("stRpy").textContent = (m.rpy || []).map(n => Number(n).toFixed(2)).join(", ");
+      document.getElementById("stH").textContent = (m.body_height ?? "—") + " m";
+    } else if (m.event === "ack") {
+      log("rx", `← dog ${m.cmd} ${m.ok ? "OK" : "FAIL"}`);
+    } else if (m.event === "error") {
+      log("err", "!! " + m.message);
+    }
+    return;
   }
-  if (m.address === 2 && m.funcode === 1) {          // 角度反馈 → 更新左侧当前值
+
+  // arm protocol
+  const d = m.data || {};
+  const isTelemetry = m.address === 2;
+  if (!isTelemetry || document.getElementById("logTelemetry").checked) {
+    if (!(m.address === 3)) log("rx", "← " + raw);
+  }
+  if (m.address === 2 && m.funcode === 1) {
     for (let i = 0; i < 7; i++) {
       const el = document.getElementById("cur" + i);
       if (el && d["angle" + i] !== undefined) el.textContent = Number(d["angle" + i]).toFixed(1) + "°";
     }
-  } else if (m.address === 2 && m.funcode === 3) {   // 状态反馈 → 更新顶栏
-    power  = d.power_status === 1;
+  } else if (m.address === 2 && m.funcode === 3) {
+    power = d.power_status === 1;
     enable = d.enable_status === 1;
-    refreshStatus();
+    refreshArmStatus();
   } else if (m.address === 3 && m.funcode === 1) {
-    log(d.recv_status ? "rx" : "err",
-        d.recv_status ? "← 接收成功" : "!! 指令被拒绝（格式错误）");
+    log(d.recv_status ? "rx" : "err", d.recv_status ? "← 臂 接收成功" : "!! 臂指令被拒绝");
   } else if (m.address === 3 && m.funcode === 2) {
-    log(d.exec_status ? "rx" : "err",
-        d.exec_status ? "← 执行成功" : "!! 执行失败（未上电/未使能？）");
+    log(d.exec_status ? "rx" : "err", d.exec_status ? "← 臂 执行成功" : "!! 臂执行失败");
   }
 }
 
-// ---------- UI ----------
+/* ---------- UI helpers ---------- */
 function setPill(id, on, text) {
   const el = document.getElementById(id);
   el.className = "pill " + (on ? "on" : "off");
   el.textContent = text;
 }
-function refreshStatus() {
-  setPill("power",  power,  "电源 " + (power  ? "开" : "关"));
-  setPill("enable", enable, "使能 " + (enable ? "开" : "关"));
-  document.getElementById("btnPower").textContent  = power  ? "断电" : "上电";
+function refreshArmStatus() {
+  setPill("power", power, "臂电源 " + (power ? "开" : "关"));
+  setPill("enable", enable, "臂使能 " + (enable ? "开" : "关"));
+  document.getElementById("btnPower").textContent = power ? "断电" : "上电";
   document.getElementById("btnEnable").textContent = enable ? "卸力" : "使能";
+  document.getElementById("armPowerTxt").textContent = power ? "开" : "关";
+  document.getElementById("armEnableTxt").textContent = enable ? "开" : "关";
 }
 function log(cls, text) {
   const box = document.getElementById("log");
   const div = document.createElement("div");
   div.className = cls; div.textContent = text;
   box.appendChild(div);
-  while (box.children.length > 300) box.removeChild(box.firstChild);
+  while (box.children.length > 250) box.removeChild(box.firstChild);
   box.scrollTop = box.scrollHeight;
 }
 
+/* ---------- joystick ---------- */
+const joy = document.getElementById("joy");
+const knob = document.getElementById("joyKnob");
+const joyR = 82; // travel radius px
+let dragging = false;
+
+function setKnob(dx, dy) {
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+}
+function applyMoveFromPad(nx, ny) {
+  // 上推 = +vx，右推 = -vy（机体系：+y 向左）
+  move.vx = +((-ny) * 1.5).toFixed(2);
+  move.vy = +((-nx) * 0.8).toFixed(2);
+  move.vx = Math.max(-2.5, Math.min(3.8, move.vx));
+  move.vy = Math.max(-1, Math.min(1, move.vy));
+  document.getElementById("mVx").textContent = move.vx.toFixed(2);
+  document.getElementById("mVy").textContent = move.vy.toFixed(2);
+  document.getElementById("mYaw").textContent = move.vyaw.toFixed(2);
+}
+function pointerToNorm(e) {
+  const r = joy.getBoundingClientRect();
+  const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  let dx = e.clientX - cx, dy = e.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  if (dist > joyR) { dx *= joyR / dist; dy *= joyR / dist; }
+  setKnob(dx, dy);
+  applyMoveFromPad(dx / joyR, dy / joyR);
+}
+function startMoveStream() {
+  if (moveTimer) return;
+  moveTimer = setInterval(() => sendDog("Move", { ...move }), 200);
+}
+function stopMoveStream() {
+  if (moveTimer) { clearInterval(moveTimer); moveTimer = null; }
+}
+joy.addEventListener("pointerdown", e => {
+  dragging = true; joy.classList.add("dragging"); joy.setPointerCapture(e.pointerId);
+  pointerToNorm(e); startMoveStream();
+});
+joy.addEventListener("pointermove", e => { if (dragging) pointerToNorm(e); });
+function endJoy(e) {
+  if (!dragging) return;
+  dragging = false; joy.classList.remove("dragging");
+  setKnob(0, 0);
+  move.vx = 0; move.vy = 0;
+  document.getElementById("mVx").textContent = "0.00";
+  document.getElementById("mVy").textContent = "0.00";
+  sendDog("Move", { ...move });
+  stopMoveStream();
+}
+joy.addEventListener("pointerup", endJoy);
+joy.addEventListener("pointercancel", endJoy);
+
+document.getElementById("yawStick").oninput = e => {
+  move.vyaw = +(+e.target.value).toFixed(2);
+  document.getElementById("yawStickVal").textContent = move.vyaw.toFixed(2);
+  document.getElementById("mYaw").textContent = move.vyaw.toFixed(2);
+  if (dragging || Math.abs(move.vyaw) > 0.01) startMoveStream();
+  else { sendDog("Move", { ...move }); }
+};
+document.getElementById("yawStick").onchange = () => {
+  if (!dragging && Math.abs(move.vyaw) < 0.01) stopMoveStream();
+};
+
+document.getElementById("btnStopMove").onclick = () => {
+  move = { vx: 0, vy: 0, vyaw: 0 };
+  document.getElementById("yawStick").value = 0;
+  document.getElementById("yawStickVal").textContent = "0.00";
+  document.getElementById("mVx").textContent = "0.00";
+  document.getElementById("mVy").textContent = "0.00";
+  document.getElementById("mYaw").textContent = "0.00";
+  setKnob(0, 0);
+  stopMoveStream();
+  sendDog("StopMove");
+};
+
+document.querySelectorAll("#speedSeg button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("#speedSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active");
+    sendDog("SpeedLevel", { level: +b.dataset.lv });
+  };
+});
+
+document.querySelectorAll("[data-dog]").forEach(b => {
+  b.onclick = () => {
+    const args = {};
+    if (b.dataset.flag !== undefined) args.flag = b.dataset.flag === "true";
+    sendDog(b.dataset.dog, Object.keys(args).length ? args : undefined);
+    if (["Damp", "StandDown", "Sit"].includes(b.dataset.dog)) {
+      move = { vx: 0, vy: 0, vyaw: 0 };
+      stopMoveStream();
+      setKnob(0, 0);
+    }
+  };
+});
+
+function bindEuler(id, out) {
+  const el = document.getElementById(id);
+  el.oninput = () => { document.getElementById(out).textContent = (+el.value).toFixed(2); };
+}
+bindEuler("euRoll", "euRollV");
+bindEuler("euPitch", "euPitchV");
+bindEuler("euYaw", "euYawV");
+document.getElementById("btnEuler").onclick = () => sendDog("Euler", {
+  roll: +document.getElementById("euRoll").value,
+  pitch: +document.getElementById("euPitch").value,
+  yaw: +document.getElementById("euYaw").value,
+});
+document.getElementById("btnEulerZero").onclick = () => {
+  ["euRoll", "euPitch", "euYaw"].forEach(id => { document.getElementById(id).value = 0; });
+  ["euRollV", "euPitchV", "euYawV"].forEach(id => { document.getElementById(id).textContent = "0.00"; });
+  sendDog("Euler", { roll: 0, pitch: 0, yaw: 0 });
+};
+
+/* ---------- arm UI ---------- */
 const joints = document.getElementById("joints");
 NAMES.forEach((name, i) => {
   const [lo, hi] = LIMITS[i];
@@ -178,23 +692,22 @@ NAMES.forEach((name, i) => {
     <span class="cur" id="cur${i}">--</span>`;
   joints.appendChild(row);
   const rng = row.querySelector("#t" + i), num = row.querySelector("#n" + i);
-  rng.oninput = () => num.value = rng.value;   // 只改目标值，不发指令
-  num.oninput = () => rng.value = num.value;
+  rng.oninput = () => { num.value = rng.value; };
+  num.oninput = () => { rng.value = num.value; };
 });
-
 document.getElementById("btnExec").onclick = () => {
-  const data = {mode: +document.getElementById("smooth").value};
+  const data = { mode: +document.getElementById("smooth").value };
   for (let i = 0; i < 7; i++) data["angle" + i] = +document.getElementById("t" + i).value;
-  sendCmd(2, data);  // 点「执行」才下发全关节角度
+  sendArm(2, data);
 };
-document.getElementById("btnPower").onclick  = () => sendCmd(6, {power: power ? 0 : 1});
-document.getElementById("btnEnable").onclick = () => sendCmd(5, {mode: enable ? 0 : 1});
-document.getElementById("btnZero").onclick   = () => sendCmd(7);
-document.getElementById("btnEstop").onclick  = () => sendCmd(6, {power: 0});
+document.getElementById("btnPower").onclick  = () => sendArm(6, { power: power ? 0 : 1 });
+document.getElementById("btnEnable").onclick = () => sendArm(5, { mode: enable ? 0 : 1 });
+document.getElementById("btnZero").onclick   = () => sendArm(7);
+document.getElementById("btnEstop").onclick  = () => sendArm(6, { power: 0 });
 
 fetch("/api/mode").then(r => r.json()).then(m => {
   const el = document.getElementById("mode");
-  el.textContent = m.mode === "mock" ? "Mock 机械臂" : "真实机械臂";
+  el.textContent = m.mode === "mock" ? "Mock 模式" : "真实设备";
   el.className = "pill " + (m.mode === "mock" ? "" : "on");
 });
 connect();
