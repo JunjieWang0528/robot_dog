@@ -249,12 +249,13 @@ input[type=number], select {
 .row { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 
 /* ---------- log ---------- */
-#log {
+.log-box {
   height: 280px; overflow-y: auto; background: rgba(0,0,0,.4);
   border: 1px solid var(--line); border-radius: 12px; padding: 10px;
   font: 12px/1.55 "IBM Plex Mono", monospace; white-space: pre-wrap;
 }
-#log .tx { color: #7dd3fc; } #log .rx { color: var(--ok); } #log .err { color: var(--bad); }
+#view-arm .log-box { height: min(420px, calc(100vh - 220px)); }
+.log-box .tx { color: #7dd3fc; } .log-box .rx { color: var(--ok); } .log-box .err { color: var(--bad); }
 .log-tools { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; color: var(--dim); font-size: 12px; }
 .log-tools label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 </style>
@@ -343,19 +344,19 @@ input[type=number], select {
       </div>
 
       <div class="card">
-        <h2>机体姿态 · Euler</h2>
+        <h2>机体姿态 · 横滚 / 俯仰 / 偏航</h2>
         <div class="slider-row">
-          <label>Roll</label>
+          <label>横滚</label>
           <input type="range" id="euRoll" min="-0.75" max="0.75" step="0.01" value="0">
           <span class="val" id="euRollV">0.00</span>
         </div>
         <div class="slider-row">
-          <label>Pitch</label>
+          <label>俯仰</label>
           <input type="range" id="euPitch" min="-0.75" max="0.75" step="0.01" value="0">
           <span class="val" id="euPitchV">0.00</span>
         </div>
         <div class="slider-row">
-          <label>Yaw</label>
+          <label>偏航</label>
           <input type="range" id="euYaw" min="-0.6" max="0.6" step="0.01" value="0">
           <span class="val" id="euYawV">0.00</span>
         </div>
@@ -398,16 +399,16 @@ input[type=number], select {
           </div>
           <div class="state-item"><span>位置 xyz</span><b id="stPos">0, 0, 0</b></div>
           <div class="state-item"><span>速度（前进 / 横移 / 转向）</span><b id="stVel">0, 0, 0</b></div>
-          <div class="state-item"><span>姿态 rpy</span><b id="stRpy">0, 0, 0</b></div>
+          <div class="state-item"><span>姿态（横滚 / 俯仰 / 偏航）</span><b id="stRpy">0, 0, 0</b></div>
           <div class="state-item"><span>机身高度</span><b id="stH">—</b></div>
         </div>
       </div>
       <div class="card" style="flex:1">
         <h2>报文日志</h2>
         <div class="log-tools">
-          <label><input type="checkbox" id="logTelemetry"> 显示周期反馈</label>
+          <label><input type="checkbox" class="logTelemetry"> 显示周期反馈</label>
         </div>
-        <div id="log"></div>
+        <div class="log-box"></div>
       </div>
     </div>
   </section>
@@ -438,15 +439,20 @@ input[type=number], select {
         </div>
       </div>
     </div>
-    <div class="card">
-      <h2>臂报文</h2>
-      <p style="margin:0;color:var(--dim);font-size:13px;line-height:1.6">
-        机械臂指令与反馈显示在右侧机器狗页的「报文日志」中（同一 WebSocket）。
-        切到「机器狗」页可查看完整收发记录。
-      </p>
-      <div id="armHint" style="margin-top:14px" class="state-grid">
-        <div class="state-item"><span>电源</span><b id="armPowerTxt">关</b></div>
-        <div class="state-item"><span>使能</span><b id="armEnableTxt">关</b></div>
+    <div class="stack">
+      <div class="card">
+        <h2>臂状态</h2>
+        <div class="state-grid">
+          <div class="state-item"><span>电源</span><b id="armPowerTxt">关</b></div>
+          <div class="state-item"><span>使能</span><b id="armEnableTxt">关</b></div>
+        </div>
+      </div>
+      <div class="card" style="flex:1">
+        <h2>报文日志 · rt/arm_Command ⇄ rt/arm_Feedback</h2>
+        <div class="log-tools">
+          <label><input type="checkbox" class="logTelemetry"> 显示 10Hz 周期反馈（角度/状态）</label>
+        </div>
+        <div class="log-box"></div>
       </div>
     </div>
   </section>
@@ -504,7 +510,7 @@ function onMsg(raw) {
 
   if (m.type === "dog") {
     if (m.event === "state") {
-      if (document.getElementById("logTelemetry").checked) log("rx", "← " + raw);
+      if (showTelemetry()) log("rx", "← " + raw);
       document.getElementById("stModeName").textContent = m.mode_name || "—";
       document.getElementById("stModeCode").textContent = String(m.mode ?? "—");
       setPill("dogMode", m.mode !== 1001, m.mode_name || "—");
@@ -523,7 +529,7 @@ function onMsg(raw) {
   // arm protocol
   const d = m.data || {};
   const isTelemetry = m.address === 2;
-  if (!isTelemetry || document.getElementById("logTelemetry").checked) {
+  if (!isTelemetry || showTelemetry()) {
     if (!(m.address === 3)) log("rx", "← " + raw);
   }
   if (m.address === 2 && m.funcode === 1) {
@@ -556,13 +562,22 @@ function refreshArmStatus() {
   document.getElementById("armPowerTxt").textContent = power ? "开" : "关";
   document.getElementById("armEnableTxt").textContent = enable ? "开" : "关";
 }
+function showTelemetry() {
+  return [...document.querySelectorAll(".logTelemetry")].some(c => c.checked);
+}
+document.querySelectorAll(".logTelemetry").forEach(box => {
+  box.onchange = () => {
+    document.querySelectorAll(".logTelemetry").forEach(c => { c.checked = box.checked; });
+  };
+});
 function log(cls, text) {
-  const box = document.getElementById("log");
-  const div = document.createElement("div");
-  div.className = cls; div.textContent = text;
-  box.appendChild(div);
-  while (box.children.length > 250) box.removeChild(box.firstChild);
-  box.scrollTop = box.scrollHeight;
+  document.querySelectorAll(".log-box").forEach(box => {
+    const div = document.createElement("div");
+    div.className = cls; div.textContent = text;
+    box.appendChild(div);
+    while (box.children.length > 250) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  });
 }
 
 /* ---------- joystick ---------- */
