@@ -108,14 +108,19 @@ class MockBridge:
     def __init__(self):
         from mock_arm import MockArm
         from mock_dog import MockDog
+        from mock_slam import MockSlam
         self.arm = MockArm(broadcast)
         self.dog = MockDog(broadcast)
+        self.slam = MockSlam(broadcast)
 
     def send(self, cmd: dict):
         # 机器狗: {"type":"dog","cmd":"Move","args":{...}}
+        # 建图导航: {"type":"slam","api_id":1102,"data":{...}}
         # 机械臂: 官方 JSON（含 address/funcode）或 {"type":"arm",...}
         if cmd.get("type") == "dog":
             self.dog.handle(cmd)
+        elif cmd.get("type") == "slam":
+            self.slam.handle(cmd)
         elif "address" in cmd and "funcode" in cmd:
             self.arm.handle_command(cmd)
         elif cmd.get("type") == "arm":

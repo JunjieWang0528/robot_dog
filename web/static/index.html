@@ -85,8 +85,9 @@ header {
 .view.active { display: grid; }
 #view-dog { grid-template-columns: 300px 1fr 320px; gap: 14px; }
 #view-arm { grid-template-columns: 1fr 1fr 320px; gap: 14px; }
+#view-slam { grid-template-columns: 1fr 1fr 340px; gap: 14px; }
 @media (max-width: 1100px) {
-  #view-dog, #view-arm { grid-template-columns: 1fr; }
+  #view-dog, #view-arm, #view-slam { grid-template-columns: 1fr; }
 }
 @keyframes rise {
   from { opacity: 0; transform: translateY(8px); }
@@ -298,14 +299,33 @@ input[type=number], select {
 }
 .gap-row .unit { color: var(--dim); font-size: 12px; flex-shrink: 0; }
 
+/* ---------- slam ---------- */
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-grid label {
+  display: flex; flex-direction: column; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--dim);
+}
+.form-grid label.span2 { grid-column: 1 / -1; }
+.form-grid input, .form-grid select {
+  background: rgba(0,0,0,.35); border: 1px solid var(--line);
+  color: var(--fg); border-radius: 8px; padding: 8px 10px; font: 13px Outfit;
+}
+#slamMap {
+  width: 100%; height: 280px; border-radius: 12px;
+  background: #0b0f16; border: 1px solid var(--line); display: block;
+}
+.slam-note { font-size: 12px; color: var(--dim); line-height: 1.55; margin: 0 0 12px; }
+
 /* ---------- log ---------- */
-.log-box {
+.log-box, #slamLog {
   height: 280px; overflow-y: auto; background: rgba(0,0,0,.4);
   border: 1px solid var(--line); border-radius: 12px; padding: 10px;
   font: 12px/1.55 "IBM Plex Mono", monospace; white-space: pre-wrap;
 }
 #view-arm .log-box { height: min(420px, calc(100vh - 220px)); }
-.log-box .tx { color: #7dd3fc; } .log-box .rx { color: var(--ok); } .log-box .err { color: var(--bad); }
+.log-box .tx, #slamLog .tx { color: #7dd3fc; }
+.log-box .rx, #slamLog .rx { color: var(--ok); }
+.log-box .err, #slamLog .err { color: var(--bad); }
 .log-tools { display: flex; align-items: center; gap: 10px; margin: -2px 0 10px; color: var(--dim); font-size: 12px; }
 .log-tools label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 </style>
@@ -315,16 +335,18 @@ input[type=number], select {
   <header>
     <div class="brand">
       <strong>UNITREE</strong>
-      <span>DOG · ARM 综合控制台</span>
+      <span>DOG · ARM · SLAM 综合控制台</span>
     </div>
     <div class="tabs" role="tablist">
       <button class="active" data-tab="dog" type="button">机器狗</button>
       <button data-tab="arm" type="button">机械臂</button>
+      <button data-tab="slam" type="button">建图导航</button>
     </div>
     <div class="status">
       <span class="pill" id="mode">Mock</span>
       <span class="pill off" id="ws">未连接</span>
       <span class="pill off" id="dogMode">阻尼</span>
+      <span class="pill off" id="slamPhase">SLAM 空闲</span>
       <span class="pill off" id="power">臂电源 关</span>
       <span class="pill off" id="enable">臂使能 关</span>
     </div>
@@ -542,6 +564,88 @@ input[type=number], select {
       </div>
     </div>
   </section>
+
+  <!-- ===================== 建图导航 ===================== -->
+  <section class="view" id="view-slam">
+    <div class="stack">
+      <div class="card">
+        <h2>建图 · slam_operate</h2>
+        <p class="slam-note">对应官方 API：1801 开始建图 / 1802 结束建图 / 1901 关闭。需 EDU + 拓展坞 + 官方雷达；此处为 Mock 调试。</p>
+        <label class="span2" style="display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:600;color:var(--dim);margin-bottom:10px">地图保存/加载路径
+          <input id="slamMapPath" value="/home/unitree/mock_map.pcd" style="background:rgba(0,0,0,.35);border:1px solid var(--line);color:var(--fg);border-radius:8px;padding:8px 10px;font:13px Outfit">
+        </label>
+        <div class="btns">
+          <button class="btn" id="slamStartMap" data-tip="api 1801：开始室内建图" type="button">开始建图</button>
+          <button class="btn warn" id="slamEndMap" data-tip="api 1802：结束建图并保存 PCD" type="button">结束建图</button>
+          <button class="btn danger" id="slamClose" data-tip="api 1901：关闭 SLAM" type="button">关闭 SLAM</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>初始化定位 · 1804</h2>
+        <p class="slam-note">加载地图并设置初始位姿后，才能发起导航。</p>
+        <div class="form-grid">
+          <label>初始 X (m)<input type="number" id="initX" step="0.1" value="0"></label>
+          <label>初始 Y (m)<input type="number" id="initY" step="0.1" value="0"></label>
+          <label>偏航 (°)<input type="number" id="initYaw" step="1" value="0"></label>
+          <label>&nbsp;<button class="btn" id="slamInit" style="width:100%" type="button">初始化位姿</button></label>
+        </div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>导航到指定位置 · 1102</h2>
+        <p class="slam-note">目标距离不超过 10 m；mode 1=停障，0=绕障；速度约 0.2～1.0 m/s。</p>
+        <div class="form-grid">
+          <label>目标 X (m)<input type="number" id="navX" step="0.1" value="2"></label>
+          <label>目标 Y (m)<input type="number" id="navY" step="0.1" value="0"></label>
+          <label>目标偏航 (°)<input type="number" id="navYaw" step="1" value="0"></label>
+          <label>速度 (m/s)<input type="number" id="navSpeed" min="0.2" max="1" step="0.1" value="0.5"></label>
+          <label>避障模式
+            <select id="navMode">
+              <option value="1" selected>1 · 停障</option>
+              <option value="0">0 · 绕障</option>
+            </select>
+          </label>
+          <label>&nbsp;<button class="btn" id="slamNav" style="width:100%" type="button">开始导航</button></label>
+        </div>
+        <div class="btns" style="margin-top:12px">
+          <button class="btn ghost" id="slamPause" data-tip="api 1201" type="button">暂停导航</button>
+          <button class="btn ghost" id="slamResume" data-tip="api 1202" type="button">恢复导航</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>平面示意（Mock）</h2>
+        <canvas id="slamMap" width="640" height="280"></canvas>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>导航状态</h2>
+        <div class="state-grid">
+          <div class="mode-badge">
+            <div>
+              <span style="display:block;font-size:11px;color:var(--dim);margin-bottom:4px">阶段</span>
+              <strong id="slamPhaseTxt">空闲</strong>
+            </div>
+            <span class="pill" id="slamArrived">未到达</span>
+          </div>
+          <div class="state-item"><span>当前位姿 xy</span><b id="slamPose">0.00, 0.00</b></div>
+          <div class="state-item"><span>目标 xy</span><b id="slamTarget">—</b></div>
+          <div class="state-item"><span>进度</span><b id="slamProgress">0%</b></div>
+          <div class="state-item"><span>地图</span><b id="slamMapName" style="font-size:11px;word-break:break-all">—</b></div>
+        </div>
+      </div>
+      <div class="card" style="flex:1">
+        <h2>报文日志 · slam_operate</h2>
+        <div class="log-tools">
+          <label><input type="checkbox" id="slamLogInfo"> 显示周期定位信息</label>
+        </div>
+        <div id="slamLog"></div>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -595,10 +699,122 @@ function sendDog(cmd, args) {
   if (args !== undefined) msg.args = args;
   rawSend(msg);
 }
+function sendSlam(api_id, data) {
+  const msg = { type: "slam", api_id };
+  if (data !== undefined) msg.data = data;
+  if (!rawSend(msg)) return;
+  // rawSend 已写入通用日志；再建一份到 SLAM 专用日志
+  slamLog("tx", "→ api " + api_id + " " + JSON.stringify(data || {}));
+}
+function slamLog(cls, text) {
+  const box = document.getElementById("slamLog");
+  if (!box) return;
+  const div = document.createElement("div");
+  div.className = cls; div.textContent = text;
+  box.appendChild(div);
+  while (box.children.length > 200) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function yawToQuat(deg) {
+  const half = (deg * Math.PI / 180) / 2;
+  return { q_x: 0, q_y: 0, q_z: Math.sin(half), q_w: Math.cos(half) };
+}
+
+let slamPose = { x: 0, y: 0, yaw: 0 };
+let slamTarget = null;
+let slamProgress = 0;
+
+function drawSlamMap() {
+  const c = document.getElementById("slamMap");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#0b0f16";
+  ctx.fillRect(0, 0, w, h);
+  // 网格：1m
+  const scale = 28; // px/m
+  const cx = w / 2, cy = h / 2;
+  ctx.strokeStyle = "rgba(255,255,255,0.06)";
+  ctx.lineWidth = 1;
+  for (let x = -20; x <= 20; x++) {
+    ctx.beginPath(); ctx.moveTo(cx + x * scale, 0); ctx.lineTo(cx + x * scale, h); ctx.stroke();
+  }
+  for (let y = -20; y <= 20; y++) {
+    ctx.beginPath(); ctx.moveTo(0, cy - y * scale); ctx.lineTo(w, cy - y * scale); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(46,196,182,0.35)";
+  ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(w, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke();
+
+  function toXY(x, y) { return [cx + x * scale, cy - y * scale]; }
+
+  if (slamTarget) {
+    const [tx, ty] = toXY(slamTarget.x, slamTarget.y);
+    ctx.strokeStyle = "#f4a261";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(tx - 8, ty); ctx.lineTo(tx + 8, ty); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(tx, ty - 8); ctx.lineTo(tx, ty + 8); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx, ty, 12, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  const [rx, ry] = toXY(slamPose.x, slamPose.y);
+  ctx.fillStyle = "#2ec4b6";
+  ctx.beginPath(); ctx.arc(rx, ry, 7, 0, Math.PI * 2); ctx.fill();
+  const ang = -slamPose.yaw;
+  ctx.strokeStyle = "#9fe8df";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(rx, ry);
+  ctx.lineTo(rx + Math.cos(ang) * 16, ry + Math.sin(ang) * 16);
+  ctx.stroke();
+}
 
 /* ---------- message handler ---------- */
 function onMsg(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
+
+  if (m.type === "slam") {
+    if (m.event === "ack") {
+      slamLog(m.succeed ? "rx" : "err",
+        `← api ${m.api_id} ${m.succeed ? "成功" : "失败"} ${m.info || ""}`);
+      if (!m.succeed) log("err", `!! SLAM api ${m.api_id}: ${m.info}`);
+    } else if (m.event === "task_result") {
+      slamLog("rx", "← 任务结果: " + (m.info || JSON.stringify(m.data)));
+      document.getElementById("slamArrived").textContent = m.data?.is_arrived ? "已到达" : "未到达";
+      document.getElementById("slamArrived").className = "pill " + (m.data?.is_arrived ? "on" : "off");
+    } else if (m.event === "info" || m.event === "ctrl") {
+      if (document.getElementById("slamLogInfo")?.checked) slamLog("rx", "← " + raw);
+      const p = m.payload || {};
+      const d = p.data || {};
+      if (d.currentPose) {
+        const cp = d.currentPose;
+        slamPose.x = cp.x; slamPose.y = cp.y;
+        slamPose.yaw = Math.atan2(2 * cp.q_w * cp.q_z, 1 - 2 * cp.q_z * cp.q_z);
+        document.getElementById("slamPose").textContent =
+          `${Number(cp.x).toFixed(2)}, ${Number(cp.y).toFixed(2)}`;
+        if (d.address) document.getElementById("slamMapName").textContent = d.address;
+      }
+      if (p.info) {
+        const phaseMap = { idle: "空闲", mapping: "建图中", ready: "已定位", navigating: "导航中", paused: "已暂停" };
+        const label = phaseMap[p.info] || p.info;
+        document.getElementById("slamPhaseTxt").textContent = label;
+        setPill("slamPhase", p.info !== "idle", "SLAM " + label);
+      }
+      if (m.event === "ctrl" && d.targetPose) {
+        slamTarget = { x: d.targetPose.x, y: d.targetPose.y };
+        document.getElementById("slamTarget").textContent =
+          `${Number(d.targetPose.x).toFixed(2)}, ${Number(d.targetPose.y).toFixed(2)}`;
+        const pct = d.progress?.completion_percentage ?? 0;
+        slamProgress = pct;
+        document.getElementById("slamProgress").textContent = Math.round(pct * 100) + "%";
+        document.getElementById("slamArrived").textContent = d.is_arrived ? "已到达" : "未到达";
+        document.getElementById("slamArrived").className = "pill " + (d.is_arrived ? "on" : "off");
+      }
+      drawSlamMap();
+    }
+    return;
+  }
 
   if (m.type === "dog") {
     if (m.event === "state") {
@@ -1014,6 +1230,39 @@ document.getElementById("teachRun").onclick = async () => {
   teachRunning = false;
   document.getElementById("teachRun").disabled = false;
 };
+
+/* ---------- 建图导航 ---------- */
+document.getElementById("slamStartMap").onclick = () =>
+  sendSlam(1801, { slam_type: "indoor" });
+document.getElementById("slamEndMap").onclick = () =>
+  sendSlam(1802, { address: document.getElementById("slamMapPath").value.trim() });
+document.getElementById("slamClose").onclick = () => sendSlam(1901, {});
+document.getElementById("slamInit").onclick = () => {
+  const q = yawToQuat(+document.getElementById("initYaw").value);
+  sendSlam(1804, {
+    x: +document.getElementById("initX").value,
+    y: +document.getElementById("initY").value,
+    z: 0,
+    ...q,
+    address: document.getElementById("slamMapPath").value.trim(),
+  });
+};
+document.getElementById("slamNav").onclick = () => {
+  const q = yawToQuat(+document.getElementById("navYaw").value);
+  sendSlam(1102, {
+    targetPose: {
+      x: +document.getElementById("navX").value,
+      y: +document.getElementById("navY").value,
+      z: 0,
+      ...q,
+    },
+    mode: +document.getElementById("navMode").value,
+    speed: +document.getElementById("navSpeed").value,
+  });
+};
+document.getElementById("slamPause").onclick = () => sendSlam(1201, {});
+document.getElementById("slamResume").onclick = () => sendSlam(1202, {});
+drawSlamMap();
 
 fetch("/api/mode").then(r => r.json()).then(m => {
   const el = document.getElementById("mode");
