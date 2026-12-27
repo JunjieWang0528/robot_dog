@@ -37,8 +37,18 @@ class MockSlam:
         self.progress = 0.0
         self.is_arrived = False
         self.start_pose = None
+        self._stop = threading.Event()
+        self._live = False
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+
+    def start(self):
+        self._live = True
+
+    def close(self):
+        self._stop.set()
+        self._live = False
+        self._thread.join(timeout=1.0)
 
     def handle(self, msg: dict):
         api_id = int(msg.get("api_id", 0))
@@ -125,8 +135,10 @@ class MockSlam:
 
     def _loop(self):
         dt = 0.2
-        while True:
+        while not self._stop.is_set():
             time.sleep(dt)
+            if self._stop.is_set() or not self._live:
+                continue
             with self._lock:
                 if self.phase == "navigating" and self.target:
                     dx = self.target["x"] - self.pose["x"]

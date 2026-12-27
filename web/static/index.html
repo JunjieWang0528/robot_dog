@@ -73,6 +73,29 @@ header {
   color: #dffaf6; box-shadow: 0 0 0 1px rgba(46,196,182,.35), 0 8px 24px var(--glow);
 }
 .status { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mode-switch {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 4px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(0,0,0,.28);
+}
+.mode-switch button {
+  border: 0; background: transparent; color: var(--dim);
+  padding: 6px 10px; border-radius: 8px; font: 600 12px Outfit; cursor: pointer;
+}
+.mode-switch button.active {
+  background: rgba(46,196,182,.2); color: #dffaf6;
+  box-shadow: inset 0 0 0 1px rgba(46,196,182,.35);
+}
+.mode-switch button:disabled { opacity: .45; cursor: wait; }
+.mode-switch input {
+  width: 92px; background: rgba(0,0,0,.35); border: 1px solid var(--line);
+  color: var(--fg); border-radius: 8px; padding: 5px 8px; font: 12px Outfit;
+}
+#modeStatus {
+  width: 100%; font-size: 12px; color: var(--dim); min-height: 16px;
+}
+#modeStatus.ok { color: var(--ok); }
+#modeStatus.bad { color: var(--bad); }
 .pill {
   padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
   background: rgba(255,255,255,.05); color: var(--dim); border: 1px solid var(--line);
@@ -344,11 +367,18 @@ input[type=number], select {
     </div>
     <div class="status">
       <span class="pill" id="mode">Mock</span>
+      <div class="mode-switch" title="空网卡表示使用 DDS 默认网卡">
+        <button type="button" data-mode="sim" id="btnModeSim">仿真模式</button>
+        <button type="button" data-mode="real" id="btnModeReal">真实设备</button>
+        <button type="button" data-mode="mock" id="btnModeMock">Mock</button>
+        <input id="nicInput" placeholder="网卡，空=默认" maxlength="32" autocomplete="off">
+      </div>
       <span class="pill off" id="ws">未连接</span>
       <span class="pill off" id="dogMode">阻尼</span>
       <span class="pill off" id="slamPhase">SLAM 空闲</span>
       <span class="pill off" id="power">臂电源 关</span>
       <span class="pill off" id="enable">臂使能 关</span>
+      <div id="modeStatus">可在此切换仿真 / 真实设备。网卡留空则使用 DDS 默认网卡。切换到真实设备不会让机械臂自动运动。</div>
     </div>
   </header>
 
@@ -773,6 +803,15 @@ function drawSlamMap() {
 /* ---------- message handler ---------- */
 function onMsg(raw) {
   let m; try { m = JSON.parse(raw); } catch { return; }
+
+  if (m.type === "sys") {
+    if (m.event === "mode") {
+      applyMode(m.mode, m.message, true);
+    } else if (m.event === "error") {
+      log("err", "!! " + (m.message || "系统错误"));
+    }
+    return;
+  }
 
   if (m.type === "slam") {
     if (m.event === "ack") {
@@ -1264,11 +1303,56 @@ document.getElementById("slamPause").onclick = () => sendSlam(1201, {});
 document.getElementById("slamResume").onclick = () => sendSlam(1202, {});
 drawSlamMap();
 
-fetch("/api/mode").then(r => r.json()).then(m => {
+const MODE_LABELS = { mock: "Mock 模式", sim: "仿真模式", real: "真实设备" };
+function setModeStatus(text, ok) {
+  const el = document.getElementById("modeStatus");
+  el.textContent = text || "";
+  el.className = ok === true ? "ok" : ok === false ? "bad" : "";
+}
+function applyMode(mode, message, ok) {
   const el = document.getElementById("mode");
-  el.textContent = m.mode === "mock" ? "Mock 模式" : "真实设备";
-  el.className = "pill " + (m.mode === "mock" ? "" : "on");
+  el.textContent = MODE_LABELS[mode] || mode;
+  el.className = "pill " + (mode === "mock" ? "" : "on");
+  document.querySelectorAll(".mode-switch button").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+  });
+  if (message) setModeStatus(message, ok);
+}
+function setModeButtonsDisabled(disabled) {
+  document.querySelectorAll(".mode-switch button").forEach(btn => { btn.disabled = disabled; });
+}
+async function refreshMode() {
+  const r = await fetch("/api/mode");
+  const m = await r.json();
+  applyMode(m.mode, null, true);
+  if (m.nic) document.getElementById("nicInput").value = m.nic;
+  return m;
+}
+async function switchMode(mode) {
+  setModeButtonsDisabled(true);
+  setModeStatus("正在切换到" + (MODE_LABELS[mode] || mode) + "…");
+  try {
+    const r = await fetch("/api/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, nic: document.getElementById("nicInput").value.trim() }),
+    });
+    const m = await r.json();
+    applyMode(m.mode, m.message || (m.ok ? "已切换" : "切换失败"), !!m.ok);
+    if (m.ok) log("rx", m.message || ("已切换到 " + m.mode));
+    else log("err", "!! " + (m.message || "切换失败"));
+  } catch (e) {
+    setModeStatus("切换失败：无法连接服务器", false);
+    log("err", "!! 切换模式失败");
+    try { await refreshMode(); } catch {}
+  } finally {
+    setModeButtonsDisabled(false);
+  }
+}
+document.querySelectorAll(".mode-switch button").forEach(btn => {
+  btn.onclick = () => switchMode(btn.dataset.mode);
 });
+refreshMode().catch(() => setModeStatus("无法读取当前模式", false));
 connect();
 </script>
 </body>

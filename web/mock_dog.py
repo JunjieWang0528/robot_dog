@@ -35,8 +35,18 @@ class MockDog:
         self.vx = self.vy = self.vyaw = 0.0
         self.roll = self.pitch = self.yaw = 0.0
         self.pos = [0.0, 0.0, 0.33]
+        self._stop = threading.Event()
+        self._live = False
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+
+    def start(self):
+        self._live = True
+
+    def close(self):
+        self._stop.set()
+        self._live = False
+        self._thread.join(timeout=1.0)
 
     def handle(self, msg: dict):
         cmd = msg.get("cmd")
@@ -77,8 +87,10 @@ class MockDog:
 
     def _loop(self):
         dt = 0.05
-        while True:
+        while not self._stop.is_set():
             time.sleep(dt)
+            if self._stop.is_set() or not self._live:
+                continue
             with self._lock:
                 # 简易积分：在站立/行走类模式下更新位置
                 if self.mode not in (1001, 1002, 1004, 1007):

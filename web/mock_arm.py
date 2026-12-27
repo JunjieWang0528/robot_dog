@@ -27,8 +27,18 @@ class MockArm:
         self.angles = [0.0] * NUM_JOINTS
         self.targets = [0.0] * NUM_JOINTS
         self._moving = False
+        self._stop = threading.Event()
+        self._live = False
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
+
+    def start(self):
+        self._live = True
+
+    def close(self):
+        self._stop.set()
+        self._live = False
+        self._thread.join(timeout=1.0)
 
     # ------------------------------------------------------------------ 指令入口
     def handle_command(self, cmd: dict):
@@ -113,8 +123,10 @@ class MockArm:
     def _loop(self):
         dt = 1.0 / TICK_HZ
         step = MAX_SPEED_DEG_S * dt
-        while True:
+        while not self._stop.is_set():
             time.sleep(dt)
+            if self._stop.is_set() or not self._live:
+                continue
             finished = False
             with self._lock:
                 if self._moving:
