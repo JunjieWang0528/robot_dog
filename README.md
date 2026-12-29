@@ -44,3 +44,23 @@ python3 server.py --real eth0
 cd /home/wangjunjie/桌面/D1_SDK/web
 python3 server.py
 ```
+
+## 录制抓取训练数据
+
+机械臂页有「训练数据录制」。开始后会按约 10Hz 同步保存：
+
+- Go2 前置相机画面（Mock 下为示意预览图）
+- 当前关节角 `qpos`
+- 网页下发的目标角 `action`；卸力拖动时 `action` 等于当前关节角
+
+成功回合保存在 `web/recordings/episode_时间/`，包含 `frames/*.jpg`、`samples.jsonl` 和 `meta.json`。失败回合请点「丢弃」。
+
+实机录制前先编译相机桥：
+
+```bash
+cd /home/wangjunjie/桌面/D1_SDK/build
+cmake ..
+make go2_camera_bridge dds_bridge
+```
+
+狗和机械臂需要在同一网段。录制时让狗停稳，头部不要转。

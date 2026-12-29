@@ -27,9 +27,13 @@ WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 _clients = set()
 _clients_lock = threading.Lock()
 MODE_LABELS = {"mock": "Mock 模式", "sim": "仿真模式", "real": "真实设备"}
+_recorder = None
 
 
 def broadcast(text: str):
+    recorder = _recorder
+    if recorder is not None:
+        recorder.on_feedback_text(text)
     with _clients_lock:
         dead = [c for c in _clients if not c.send(text)]
         for c in dead:
@@ -111,15 +115,13 @@ class MockBridge:
     def __init__(self):
         from mock_arm import MockArm
         from mock_dog import MockDog
-        from mock_slam import MockSlam
         self.arm = MockArm(broadcast)
         self.dog = MockDog(broadcast)
-        self.slam = MockSlam(broadcast)
+        self.slam = None
 
     def start(self):
         self.arm.start()
         self.dog.start()
-        self.slam.start()
 
     def send(self, cmd: dict):
         # 机器狗: {"type":"dog","cmd":"Move","args":{...}}
@@ -128,7 +130,8 @@ class MockBridge:
         if cmd.get("type") == "dog":
             self.dog.handle(cmd)
         elif cmd.get("type") == "slam":
-            self.slam.handle(cmd)
+            broadcast(json.dumps({"type": "sys", "event": "error",
+                                  "message": "建图导航已关闭：激光雷达不可用"}, ensure_ascii=False))
         elif "address" in cmd and "funcode" in cmd:
             self.arm.handle_command(cmd)
         elif cmd.get("type") == "arm":
@@ -140,7 +143,8 @@ class MockBridge:
     def close(self):
         self.arm.close()
         self.dog.close()
-        self.slam.close()
+        if self.slam:
+            self.slam.close()
 
 
 class RealBridge:
@@ -277,21 +281,18 @@ class SimBridge:
 
     def start(self):
         from mock_dog import MockDog
-        from mock_slam import MockSlam
         if self.dog is None:
             self.dog = MockDog(broadcast)
-            self.slam = MockSlam(broadcast)
         self.arm.start_streaming()
         self.dog.start()
-        self.slam.start()
 
     def send(self, cmd: dict):
         if cmd.get("type") == "dog":
             if self.dog:
                 self.dog.handle(cmd)
         elif cmd.get("type") == "slam":
-            if self.slam:
-                self.slam.handle(cmd)
+            broadcast(json.dumps({"type": "sys", "event": "error",
+                                  "message": "建图导航已关闭：激光雷达不可用"}, ensure_ascii=False))
         elif "address" in cmd and "funcode" in cmd:
             self.arm.handle_command(cmd)
         elif cmd.get("type") == "arm":
@@ -324,7 +325,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/ws") and upgrade == "websocket":
             self._websocket()
             return
-        if self.path.split("?", 1)[0] == "/api/mode":
+        path = self.path.split("?", 1)[0]
+        if path == "/api/mode":
             with self.server.bridge_lock:
                 payload = {
                     "ok": True,
@@ -333,12 +335,25 @@ class Handler(SimpleHTTPRequestHandler):
                 }
             self._json(payload)
             return
+        if path == "/api/camera.jpg":
+            jpeg = self.server.recorder.preview_jpeg()
+            if not jpeg:
+                self.send_error(503, "Camera frame not ready")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(jpeg)))
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
+        if path == "/api/record":
+            self._json(self.server.recorder.status())
+            return
         super().do_GET()
 
     def do_POST(self):
-        if self.path.split("?", 1)[0] != "/api/mode":
-            self.send_error(404, "Not Found")
-            return
+        path = self.path.split("?", 1)[0]
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -347,15 +362,28 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             body = json.loads(raw.decode("utf-8") or "{}")
         except json.JSONDecodeError:
-            self._json({"ok": False, "mode": self.server.bridge.name,
-                        "message": "请求格式无效"}, status=400)
+            self._json({"ok": False, "message": "请求格式无效"}, status=400)
             return
-        mode = str(body.get("mode") or "").strip()
-        nic = body.get("nic")
-        nic = "" if nic is None else str(nic).strip()
-        ok, current, message = switch_mode(self.server, mode, nic)
-        self._json({"ok": ok, "mode": current, "nic": getattr(self.server, "nic", "") or "",
-                    "message": message}, status=200 if ok else 409)
+        if path == "/api/mode":
+            mode = str(body.get("mode") or "").strip()
+            nic = body.get("nic")
+            nic = "" if nic is None else str(nic).strip()
+            ok, current, message = switch_mode(self.server, mode, nic)
+            self._json({"ok": ok, "mode": current, "nic": getattr(self.server, "nic", "") or "",
+                        "message": message}, status=200 if ok else 409)
+            return
+        if path == "/api/record/start":
+            if self.server.recorder.status().get("recording"):
+                self._json(self.server.recorder.status())
+                return
+            self._json(self.server.recorder.start())
+            return
+        if path == "/api/record/stop":
+            keep = bool(body.get("keep", True))
+            success = bool(body.get("success", True))
+            self._json(self.server.recorder.stop(keep=keep, success=success))
+            return
+        self.send_error(404, "Not Found")
 
     def _json(self, obj, status=200):
         body = json.dumps(obj, ensure_ascii=False).encode()
@@ -390,6 +418,7 @@ class Handler(SimpleHTTPRequestHandler):
                     cmd = json.loads(msg)
                 except json.JSONDecodeError:
                     continue
+                self.server.recorder.on_command(cmd)
                 with self.server.bridge_lock:
                     self.server.bridge.send(cmd)
         except (ConnectionError, OSError):
@@ -413,6 +442,8 @@ def switch_mode(server, mode: str, nic: str):
             current_nic = getattr(server, "nic", "") or ""
         if current == mode and (mode != "real" or nic == current_nic):
             return True, current, f"当前已是{MODE_LABELS[mode]}"
+        if server.recorder.status().get("recording"):
+            return False, current, "正在录制训练数据，请先停止录制再切换模式。"
 
         try:
             if mode == "mock":
@@ -436,6 +467,7 @@ def switch_mode(server, mode: str, nic: str):
                 new_bridge.start()
             if hasattr(new_bridge, "enable_broadcast"):
                 new_bridge.enable_broadcast()
+        server.recorder.start_sources(mode, nic if mode == "real" else "")
         try:
             old.close()
         except Exception:
@@ -468,28 +500,41 @@ def main():
         bridge = RealBridge(nic or None, require_feedback=False)
         bridge.enable_broadcast()
         print(f"[server] 真实模式，dds_bridge 网卡: {nic or '默认'}")
+        mode = "real"
     elif args.sim:
         bridge = SimBridge()
         bridge.start()
         print("[server] 仿真模式（Gazebo / RViz）")
+        mode = "sim"
     else:
         bridge = MockBridge()
         bridge.start()
         print("[server] Mock 模式（模拟机械臂）")
+        mode = "mock"
+
+    from recorder import EpisodeRecorder
+    global _recorder
+    recorder = EpisodeRecorder(os.path.join(os.path.dirname(os.path.abspath(__file__)), "recordings"))
+    recorder.start_sources(mode, nic)
+    _recorder = recorder
 
     server = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     server.bridge = bridge
     server.nic = nic
+    server.recorder = recorder
     server.bridge_lock = threading.Lock()
     server.switch_lock = threading.Lock()
     server.daemon_threads = True
     print(f"[server] 打开浏览器访问  http://localhost:{args.port}")
+    print(f"[server] 训练数据目录  {recorder.root_dir}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        recorder.close()
         server.bridge.close()
+        _recorder = None
 
 
 if __name__ == "__main__":
