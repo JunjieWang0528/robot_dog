@@ -1,0 +1,13 @@
+# Keep only the best trained policy.
+ckpt/**/*.ckpt
+!ckpt/**/policy_best.ckpt
+
+# Python / packaging
+**/__pycache__/
+**/*.py[cod]
+**/*.egg-info/
+**/.ipynb_checkpoints/
+
+# Nested official ACT clone metadata, if present
+act/.git/
+.act_upstream.git/
