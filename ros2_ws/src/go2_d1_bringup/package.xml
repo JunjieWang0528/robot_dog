@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go2_d1_bringup</name>
+  <version>1.0.0</version>
+  <description>Gazebo Classic bringup: Unitree Go2 with a D1-550 arm, pick-and-place demo.</description>
+  <maintainer email="todo@example.com">unitree</maintainer>
+  <license>BSD</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>gazebo_ros</build_depend>
+  <build_depend>rclcpp</build_depend>
+  <build_depend>trajectory_msgs</build_depend>
+  <exec_depend>rclcpp</exec_depend>
+
+  <exec_depend>d1_550_description</exec_depend>
+  <exec_depend>go2_description</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>gazebo_plugins</exec_depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

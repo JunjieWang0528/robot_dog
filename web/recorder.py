@@ -366,7 +366,10 @@ class EpisodeRecorder:
         self.nic = ""
         self.camera = MockCamera(self._snapshot_motion)
         self.qpos = [0.0] * NUM_JOINTS
+        self.qvel = [0.0] * NUM_JOINTS
         self.action = [0.0] * NUM_JOINTS
+        self._prev_qpos = [0.0] * NUM_JOINTS
+        self._last_qpos_t = 0.0
         self.power = 0
         self.enable = 0
         self._have_qpos = False
@@ -453,6 +456,16 @@ class EpisodeRecorder:
                         except (TypeError, ValueError):
                             pass
                 if updated:
+                    now = _now()
+                    if self._last_qpos_t > 0.0:
+                        dt = now - self._last_qpos_t
+                        if dt > 1e-6:
+                            self.qvel = [
+                                (self.qpos[i] - self._prev_qpos[i]) / dt
+                                for i in range(NUM_JOINTS)
+                            ]
+                    self._prev_qpos = list(self.qpos)
+                    self._last_qpos_t = now
                     self._have_qpos = True
                     # 卸力拖动时没有目标指令，动作用当前关节角作为示教动作。
                     if not self.enable:
@@ -522,6 +535,7 @@ class EpisodeRecorder:
                 "fps_nominal": SAMPLE_HZ,
                 "joint_names": JOINT_NAMES,
                 "qpos_unit": "J0-J5 为度，夹爪为毫米",
+                "qvel_unit": "J0-J5 为度/秒，夹爪为毫米/秒，由相邻 qpos 差分得到",
                 "started_at": started,
                 "stopped_at": _now(),
                 "num_samples": samples,
@@ -608,6 +622,7 @@ class EpisodeRecorder:
                 return
             index = self._index
             qpos = [round(v, 3) for v in self.qpos]
+            qvel = [round(v, 3) for v in self.qvel]
             action = [round(v, 3) for v in self.action]
             episode_dir = self._episode_dir
             power = self.power
@@ -631,6 +646,7 @@ class EpisodeRecorder:
             "camera_ok": camera_ok,
             "image": image_rel,
             "qpos": qpos,
+            "qvel": qvel,
             "action": action,
             "power": power,
             "enable": enable,

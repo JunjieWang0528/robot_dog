@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go2_description</name>
+  <version>1.0.0</version>
+  <description>Official Unitree Go2 URDF/meshes packaged for ROS 2 Humble simulation.</description>
+  <maintainer email="todo@example.com">unitree</maintainer>
+  <license>BSD</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

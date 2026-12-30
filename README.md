@@ -51,6 +51,7 @@ python3 server.py
 
 - Go2 前置相机画面（Mock 下为示意预览图）
 - 当前关节角 `qpos`
+- 关节速度 `qvel`，由相邻 `qpos` 差分得到
 - 网页下发的目标角 `action`；卸力拖动时 `action` 等于当前关节角
 
 成功回合保存在 `web/recordings/episode_时间/`，包含 `frames/*.jpg`、`samples.jsonl` 和 `meta.json`。失败回合请点「丢弃」。
@@ -64,3 +65,14 @@ make go2_camera_bridge dds_bridge
 ```
 
 狗和机械臂需要在同一网段。录制时让狗停稳，头部不要转。
+
+## 仿真 ACT 数据与采集代码
+
+仓库里同时保存了仿真抓取数据和对应代码：
+
+- `data/go2_d1_act/`：20 条成功回合，HDF5 含 `qpos`、`qvel`、图像和 `action`
+- `ros2_ws/src/`：Go2、D1-550 和组合抓取仿真包
+- `scripts/collect_go2_d1_act_data.sh`：采集成功回合
+- `scripts/start_go2_d1_demo.sh`：启动一次仿真抓取演示
+
+这些脚本里仍写着本机路径 `/home/wangjunjie/...`。换机器后需要改路径，或设置 `D1_WS`、`GO2_D1_ACT_DATA`。

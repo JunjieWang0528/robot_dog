@@ -1,0 +1,49 @@
+{
+  "seed": 41703,
+  "cube_start_pose": [
+    0.6200000377972025,
+    5.469254257946194e-06,
+    0.1997475219989752
+  ],
+  "cube_x_range": [
+    0.575,
+    0.64
+  ],
+  "cube_y_range": [
+    -0.05,
+    0.05
+  ],
+  "cube_z": 0.201,
+  "place_xyz": [
+    0.5,
+    0.3,
+    0.21
+  ],
+  "cube_end_pose": [
+    0.4827956873189104,
+    0.24707893606547876,
+    0.20985057750353409
+  ],
+  "success": true,
+  "fps": 10.0,
+  "num_steps": 225,
+  "joint_names": [
+    "d1_Joint1",
+    "d1_Joint2",
+    "d1_Joint3",
+    "d1_Joint4",
+    "d1_Joint5",
+    "d1_Joint6",
+    "d1_Joint_L",
+    "d1_Joint_R"
+  ],
+  "image_topics": {
+    "scene": "/go2_d1/scene_camera/image_raw",
+    "front": "/go2_d1/front_camera/image_raw"
+  },
+  "image_layout": "RGB uint8, height x width = 240 x 320",
+  "qpos_units": "radians",
+  "action_units": "radians, commanded joint targets",
+  "primary_act_camera": "scene",
+  "qvel_units": "arm rad/s, fingers m/s, finite difference of qpos"
+}
