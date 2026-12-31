@@ -4,7 +4,7 @@
 用法：
   python3 server.py                 # Mock 模式（默认，无需机械臂）
   python3 server.py --sim           # 仿真模式，经 ROS 2 控制 Gazebo 中的 D1-550
-  python3 server.py --real eth0     # 真实模式，经 dds_bridge 连接机械臂
+  python3 server.py --real eth0     # 真实模式，连接机械臂与机器狗（启动时不发运动指令）
   python3 server.py --port 8080
 
 浏览器与后端之间走 WebSocket，报文与 D1 官方 rt/arm_Command /
@@ -148,47 +148,34 @@ class MockBridge:
 
 
 class RealBridge:
-    """通过 dds_bridge 子进程与真实机械臂通信（stdin 发指令，stdout 收反馈）。"""
+    """真实设备：dds_bridge 控机械臂，go2_sport_bridge 控机器狗。启动时不发送运动指令。"""
 
     name = "real"
 
     def __init__(self, nic: str | None, require_feedback: bool = False,
                  feedback_timeout: float = 3.0):
-        exe = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", "dds_bridge")
-        exe = os.path.abspath(exe)
-        if not os.path.isfile(exe) or not os.access(exe, os.X_OK):
-            raise RuntimeError("未找到 dds_bridge，无法连接真实机械臂。请先编译 D1_SDK/build。")
         nic = (nic or "").strip() or None
         if nic and not os.path.exists(os.path.join("/sys/class/net", nic)):
-            raise RuntimeError(f"网卡 {nic} 不存在，无法连接真实机械臂。")
+            raise RuntimeError(f"网卡 {nic} 不存在，无法连接真实设备。")
         self.nic = nic or ""
-        cmd = [exe] + ([nic] if nic else [])
-        try:
-            self.proc = subprocess.Popen(
-                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, text=True, bufsize=1)
-        except OSError as exc:
-            raise RuntimeError(f"dds_bridge 无法启动：{exc}") from exc
-
         self._ready = False
         self._got_feedback = threading.Event()
-        self._stderr_chunks = []
         self._closed = False
-        threading.Thread(target=self._reader, daemon=True).start()
-        threading.Thread(target=self._err_reader, daemon=True).start()
+        self.proc = None
+        self.dog_proc = None
+        self._stderr_chunks = []
+        self._dog_stderr_chunks = []
 
-        # 先确认进程没有立刻退出（错误网卡会直接 abort）
-        deadline = time.time() + 0.6
-        while time.time() < deadline:
-            if self.proc.poll() is not None:
-                err = self._stderr_text()
-                self.close()
-                raise RuntimeError(self._fail_message(nic, err))
-            time.sleep(0.05)
-        if self.proc.poll() is not None:
-            err = self._stderr_text()
-            self.close()
-            raise RuntimeError(self._fail_message(nic, err))
+        self.proc = self._spawn("dds_bridge", nic, "未找到 dds_bridge，无法连接真实机械臂。请先编译 D1_SDK/build。")
+        self.dog_proc = self._spawn("go2_sport_bridge", nic, "未找到 go2_sport_bridge，无法连接真实机器狗。请先编译 D1_SDK/build。")
+
+        threading.Thread(target=self._reader, args=(self.proc, True), daemon=True).start()
+        threading.Thread(target=self._reader, args=(self.dog_proc, False), daemon=True).start()
+        threading.Thread(target=self._err_reader, args=(self.proc, self._stderr_chunks), daemon=True).start()
+        threading.Thread(target=self._err_reader, args=(self.dog_proc, self._dog_stderr_chunks), daemon=True).start()
+
+        self._assert_alive(self.proc, nic, "dds_bridge")
+        self._assert_alive(self.dog_proc, nic, "go2_sport_bridge")
 
         if require_feedback:
             if not self._got_feedback.wait(feedback_timeout):
@@ -196,72 +183,114 @@ class RealBridge:
                 err = self._stderr_text()
                 self.close()
                 if not alive:
-                    raise RuntimeError(self._fail_message(nic, err))
+                    raise RuntimeError(self._fail_message(nic, err, "dds_bridge"))
                 raise RuntimeError(
                     "未收到真实机械臂反馈，请确认机械臂已上电、网线已连接，且网卡正确。"
                     "未切换到真实设备。")
             if self.proc.poll() is not None:
                 err = self._stderr_text()
                 self.close()
-                raise RuntimeError(self._fail_message(nic, err))
+                raise RuntimeError(self._fail_message(nic, err, "dds_bridge"))
+
+    def _spawn(self, name: str, nic, missing: str):
+        exe = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "build", name))
+        if not os.path.isfile(exe) or not os.access(exe, os.X_OK):
+            raise RuntimeError(missing)
+        cmd = [exe] + ([nic] if nic else [])
+        try:
+            return subprocess.Popen(
+                cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True, bufsize=1)
+        except OSError as exc:
+            raise RuntimeError(f"{name} 无法启动：{exc}") from exc
+
+    def _assert_alive(self, proc, nic, name: str):
+        deadline = time.time() + 0.6
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                err = "".join(self._dog_stderr_chunks if name.startswith("go2") else self._stderr_chunks)
+                self.close()
+                raise RuntimeError(self._fail_message(nic, err, name))
+            time.sleep(0.05)
+        if proc.poll() is not None:
+            err = "".join(self._dog_stderr_chunks if name.startswith("go2") else self._stderr_chunks)
+            self.close()
+            raise RuntimeError(self._fail_message(nic, err, name))
 
     def enable_broadcast(self):
         self._ready = True
 
-    def _fail_message(self, nic, err: str) -> str:
+    def _fail_message(self, nic, err: str, name: str = "dds_bridge") -> str:
         detail = (err or "").strip().splitlines()
-        hint = detail[0] if detail else "dds_bridge 已退出"
+        hint = detail[0] if detail else f"{name} 已退出"
         nic_txt = nic or "DDS 默认"
-        return f"真实机械臂桥接启动失败（网卡 {nic_txt}）：{hint}"
+        return f"真实设备桥接启动失败（{name}，网卡 {nic_txt}）：{hint}"
 
     def _stderr_text(self) -> str:
         return "".join(self._stderr_chunks)[-800:]
 
-    def _err_reader(self):
+    def _err_reader(self, proc, chunks):
         try:
-            for line in self.proc.stderr:
-                self._stderr_chunks.append(line)
-                if len(self._stderr_chunks) > 40:
-                    self._stderr_chunks = self._stderr_chunks[-20:]
+            for line in proc.stderr:
+                chunks.append(line)
+                if len(chunks) > 40:
+                    del chunks[:-20]
         except Exception:
             pass
 
-    def _reader(self):
+    def _reader(self, proc, is_arm: bool):
         try:
-            for line in self.proc.stdout:
+            for line in proc.stdout:
                 line = line.strip()
                 if not line:
                     continue
-                self._got_feedback.set()
+                if is_arm:
+                    self._got_feedback.set()
                 if self._ready:
                     broadcast(line)
         except Exception:
             pass
 
     def send(self, cmd: dict):
-        if self._closed or self.proc.poll() is not None or self.proc.stdin is None:
+        if self._closed:
             broadcast(json.dumps({"type": "sys", "event": "error",
-                                  "message": "真实机械臂桥接已断开"}))
+                                  "message": "真实设备桥接已断开"}))
             return
-        self.proc.stdin.write(json.dumps(cmd, separators=(",", ":")) + "\n")
-        self.proc.stdin.flush()
+        if cmd.get("type") == "dog":
+            self._write(self.dog_proc, cmd, "真实机器狗桥接已断开")
+            return
+        if cmd.get("type") == "slam":
+            broadcast(json.dumps({"type": "sys", "event": "error",
+                                  "message": "建图导航已关闭：激光雷达不可用"}, ensure_ascii=False))
+            return
+        self._write(self.proc, cmd, "真实机械臂桥接已断开")
+
+    def _write(self, proc, cmd: dict, err: str):
+        if proc is None or proc.poll() is not None or proc.stdin is None:
+            broadcast(json.dumps({"type": "sys", "event": "error", "message": err}, ensure_ascii=False))
+            return
+        proc.stdin.write(json.dumps(cmd, separators=(",", ":")) + "\n")
+        proc.stdin.flush()
 
     def close(self):
         if self._closed:
             return
         self._closed = True
         self._ready = False
-        try:
-            if self.proc.stdin:
-                self.proc.stdin.close()
-        except OSError:
-            pass
-        if self.proc.poll() is None:
-            self.proc.terminate()
+        for proc in (self.proc, self.dog_proc):
+            if proc is None:
+                continue
             try:
-                self.proc.wait(timeout=1.5)
-            except subprocess.TimeoutExpired:
-                self.proc.kill()
+                if proc.stdin:
+                    proc.stdin.close()
+            except OSError:
+                pass
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=1.5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
 
 
 class SimBridge:
@@ -499,7 +528,7 @@ def main():
         nic = args.real or ""
         bridge = RealBridge(nic or None, require_feedback=False)
         bridge.enable_broadcast()
-        print(f"[server] 真实模式，dds_bridge 网卡: {nic or '默认'}")
+        print(f"[server] 真实模式，网卡: {nic or '默认'}（未向机器狗发送运动指令）")
         mode = "real"
     elif args.sim:
         bridge = SimBridge()

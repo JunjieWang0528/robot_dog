@@ -102,6 +102,7 @@ header {
 }
 .pill.on  { background: rgba(61,207,154,.12); color: var(--ok); border-color: rgba(61,207,154,.35); }
 .pill.off { background: rgba(255,107,107,.1); color: var(--bad); border-color: rgba(255,107,107,.3); }
+.pill.warn { background: rgba(240,180,41,.12); color: var(--warn); border-color: rgba(240,180,41,.35); }
 
 /* ---------- layout ---------- */
 .view { display: none; animation: rise .35s ease both; }
@@ -383,6 +384,7 @@ input[type=number], select {
       </div>
       <span class="pill off" id="ws">未连接</span>
       <span class="pill off" id="dogMode">阻尼</span>
+      <span class="pill" id="dogBat">电量 —</span>
       <span class="pill off" id="power">臂电源 关</span>
       <span class="pill off" id="enable">臂使能 关</span>
       <div id="modeStatus">可在此切换仿真 / 真实设备。网卡留空则使用 DDS 默认网卡。切换到真实设备不会让机械臂自动运动。</div>
@@ -510,6 +512,7 @@ input[type=number], select {
           <div class="state-item"><span>速度（前进 / 横移 / 转向）</span><b id="stVel">0, 0, 0</b></div>
           <div class="state-item"><span>姿态（横滚 / 俯仰 / 偏航）</span><b id="stRpy">0, 0, 0</b></div>
           <div class="state-item"><span>机身高度</span><b id="stH">—</b></div>
+          <div class="state-item"><span>电量</span><b id="stBat">—</b></div>
         </div>
       </div>
       <div class="card" style="flex:1">
@@ -702,6 +705,7 @@ function onMsg(raw) {
       document.getElementById("stVel").textContent = (m.velocity || []).map(n => Number(n).toFixed(2)).join(", ");
       document.getElementById("stRpy").textContent = (m.rpy || []).map(n => Number(n).toFixed(2)).join(", ");
       document.getElementById("stH").textContent = (m.body_height ?? "—") + " m";
+      applyDogBattery(m.battery, m.power_v);
     } else if (m.event === "ack") {
       log("rx", `← dog ${m.cmd} ${m.ok ? "OK" : "FAIL"}`);
     } else if (m.event === "error") {
@@ -742,6 +746,23 @@ function setPill(id, on, text) {
   const el = document.getElementById(id);
   el.className = "pill " + (on ? "on" : "off");
   el.textContent = text;
+}
+function applyDogBattery(soc, voltage) {
+  const batEl = document.getElementById("stBat");
+  const pill = document.getElementById("dogBat");
+  const n = Number(soc);
+  const known = Number.isFinite(n) && n >= 0;
+  const volt = Number(voltage);
+  const voltTxt = Number.isFinite(volt) && volt > 0 ? ` · ${volt.toFixed(1)} V` : "";
+  if (!known) {
+    batEl.textContent = "—";
+    pill.className = "pill";
+    pill.textContent = "电量 —";
+    return;
+  }
+  batEl.textContent = `${Math.round(n)}%${voltTxt}`;
+  pill.textContent = `电量 ${Math.round(n)}%`;
+  pill.className = "pill " + (n <= 15 ? "off" : n <= 30 ? "warn" : "on");
 }
 function refreshJointEnableBtns() {
   for (let i = 0; i < 7; i++) {

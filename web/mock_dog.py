@@ -35,6 +35,8 @@ class MockDog:
         self.vx = self.vy = self.vyaw = 0.0
         self.roll = self.pitch = self.yaw = 0.0
         self.pos = [0.0, 0.0, 0.33]
+        self.battery = 86
+        self.power_v = 28.4
         self._stop = threading.Event()
         self._live = False
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -110,5 +112,7 @@ class MockDog:
                     "position": [round(self.pos[0], 3), round(self.pos[1], 3), round(self.pos[2], 3)],
                     "rpy": [round(self.roll, 3), round(self.pitch, 3), round(self.yaw, 3)],
                     "body_height": round(self.pos[2], 3),
+                    "battery": self.battery,
+                    "power_v": self.power_v,
                 }
             self._publish(json.dumps(state))
